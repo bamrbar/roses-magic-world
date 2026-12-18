@@ -89,11 +89,12 @@ function Ui.new(handlers)
 
 	-- player chips
 	self.chipsRow = new("Frame", {
-		Size = UDim2.new(1, -20, 0, 60),
-		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.new(0, 840, 0, 60),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 10), -- top right, clear of Roblox's own buttons on the left
 		BackgroundTransparency = 1,
 		Parent = gui,
-	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }) })
+	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
 	self.chips = {}
 
 	-- log

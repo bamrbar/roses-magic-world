@@ -2837,7 +2837,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("RMW"):WaitForChild("Config"))
 
 local S = Config.SCALE
-local GY = Config.GROUND_Y
+local GY = Config.GROUND_Y -- replaced by the measured grass height in build()
 local V = Vector3.new
 local CF = CFrame.new
 
@@ -3075,6 +3075,7 @@ function WorldBuilder.build(data, board)
 		minZ, maxZ = math.min(minZ, n.z * S), math.max(maxZ, n.z * S)
 	end
 	local center = V((minX + maxX) / 2, GY, (minZ + maxZ) / 2)
+	local _ = center
 	local radius = math.max(maxX - minX, maxZ - minZ) / 2 + 40
 	root:SetAttribute("CenterX", center.X)
 	root:SetAttribute("CenterZ", center.Z)
@@ -3109,18 +3110,59 @@ function WorldBuilder.build(data, board)
 		T:FillBall(p, 10 + rng:NextNumber() * 8, if rng:NextNumber() < 0.3 then Enum.Material.Rock else Enum.Material.Grass)
 	end
 
-	-- road between tiles, and river water under river tiles
+	-- Terrain smooths the fills, so measure where the grass really ends up and build on that.
+	local terrainOnly = RaycastParams.new()
+	terrainOnly.FilterType = Enum.RaycastFilterType.Include
+	terrainOnly.FilterDescendantsInstances = { T }
+	local function groundAt(x: number, z: number): number
+		local r = Workspace:Raycast(V(x, 200, z), V(0, -400, 0), terrainOnly)
+		return if r then r.Position.Y else GY
+	end
+	-- terrain collision catches up a moment after the fills; wait until rays hit it
+	for _ = 1, 50 do
+		if Workspace:Raycast(V(center.X, 200, center.Z), V(0, -400, 0), terrainOnly) then
+			break
+		end
+		task.wait(0.1)
+	end
+	local heights = {}
+	for _, n in board.nodes do
+		table.insert(heights, groundAt(n.x * S, n.z * S))
+	end
+	table.sort(heights)
+	GY = heights[math.ceil(#heights / 2)]
+	Config.GROUND_Y = GY
+	Config.TILE_Y = GY + 0.9
+	root:SetAttribute("GroundY", GY)
+	root:SetAttribute("TileY", Config.TILE_Y)
+	center = V(center.X, GY, center.Z)
+	WorldBuilder.groundAt = groundAt
+
+	-- road between tiles (dirt), and water under river tiles, painted into the top of the grass
+	local grassy = { Enum.Material.Grass, Enum.Material.LeafyGrass }
+	local function paint(pos: Vector3, half: number, mat)
+		local lo = Vector3.new(pos.X - half, GY - 4, pos.Z - half)
+		local hi = Vector3.new(pos.X + half, GY + 4, pos.Z + half)
+		local region = Region3.new(lo, hi):ExpandToGrid(4)
+		for _, g in grassy do
+			T:ReplaceMaterial(region, 4, g, mat)
+		end
+		if mat == Enum.Material.Water then
+			T:ReplaceMaterial(region, 4, Enum.Material.Ground, mat)
+		end
+	end
 	for _, n in board.nodes do
 		for _, nid in n.next do
 			local m = board.byId[nid]
-			local a, b = V(n.x * S, GY - 0.6, n.z * S), V(m.x * S, GY - 0.6, m.z * S)
-			local mid = (a + b) / 2
-			local len = (b - a).Magnitude
-			local mat = if n.zone == "river" or m.zone == "river" then Enum.Material.Water else Enum.Material.Ground
-			T:FillBlock(CFrame.lookAt(mid, b), V(if mat == Enum.Material.Water then 9 else 5, 1.6, len + 2), mat)
+			local a, b = V(n.x * S, GY, n.z * S), V(m.x * S, GY, m.z * S)
+			local river = n.zone == "river" and m.zone == "river"
+			local steps = math.max(1, math.floor((b - a).Magnitude / 3))
+			for k = 0, steps do
+				paint(a:Lerp(b, k / steps), if river then 5 else 2, if river then Enum.Material.Water else Enum.Material.Ground)
+			end
 		end
 		if n.zone == "river" then
-			T:FillCylinder(CF(n.x * S, GY - 1.1, n.z * S), 2.2, 6.5, Enum.Material.Water)
+			paint(V(n.x * S, GY, n.z * S), 7, Enum.Material.Water)
 		end
 	end
 
@@ -3204,6 +3246,7 @@ function WorldBuilder.build(data, board)
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 6)
 		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z) - 0.3, p.Z)
 		if not nearRoad(p, 9) then
 			tree(decor, p, rng)
 			placed += 1
@@ -3212,7 +3255,8 @@ function WorldBuilder.build(data, board)
 	for _ = 1, 80 do
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 4)
-		local p = center + V(math.cos(a) * r, 0.3, math.sin(a) * r)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z) + 0.3, p.Z)
 		if not nearRoad(p, 6) then
 			local s = rng:NextNumber(0.8, 2.6)
 			part(decor, "Ball", V(s * 1.4, s, s * 1.2), C("#8a8a86"):Lerp(C("#6a6a60"), rng:NextNumber()), CF(p) * CFrame.Angles(0, rng:NextNumber() * 6, 0), { Material = Enum.Material.Rock })
@@ -3222,7 +3266,8 @@ function WorldBuilder.build(data, board)
 	for _ = 1, 260 do
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 4)
-		local p = center + V(math.cos(a) * r, GY + 0.35, math.sin(a) * r)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z) + 0.2, p.Z)
 		if not nearRoad(p, 5) then
 			part(decor, "Ball", V(0.6, 0.4, 0.6), flowerColors[rng:NextInteger(1, #flowerColors)], CF(p), { CanCollide = false, CastShadow = false })
 		end
@@ -3231,7 +3276,8 @@ function WorldBuilder.build(data, board)
 	for _ = 1, 40 do
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 6)
-		local p = center + V(math.cos(a) * r, GY, math.sin(a) * r)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z), p.Z)
 		if not nearRoad(p, 6) then
 			part(decor, "Cylinder", V(0.5, 1.4, 0.5), C("#f2ead8"), CF(p + V(0, 0.7, 0)))
 			part(decor, "Ball", V(2, 1.1, 2), C("#c58cff"), CF(p + V(0, 1.5, 0)), { Material = Enum.Material.Neon, Transparency = 0.1 })
@@ -3467,6 +3513,11 @@ return CameraRig
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+pcall(function()
+	-- the race shows its own player list, so hide Roblox's
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+end)
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 
@@ -3482,6 +3533,12 @@ local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
 local Ev: RemoteEvent = remotes:WaitForChild("Ev")
 local Act: RemoteEvent = remotes:WaitForChild("Act")
 local island = workspace:WaitForChild("Island")
+-- the server measures the real grass height when it builds the island
+while island:GetAttribute("TileY") == nil do
+	task.wait(0.1)
+end
+Config.GROUND_Y = island:GetAttribute("GroundY")
+Config.TILE_Y = island:GetAttribute("TileY")
 
 local me = Players.LocalPlayer
 local S = Config.SCALE
@@ -3659,7 +3716,7 @@ local function slotOffset(idx: number, nodeId: string)
 	end
 	local k = table.find(here, idx) or 1
 	local a = (k - 1) / #here * math.pi * 2
-	return V(math.cos(a) * 2.2, 0, math.sin(a) * 2.2)
+	return V(math.cos(a) * 3.2, 0, math.sin(a) * 3.2)
 end
 
 local function makePiece(idx: number, p)
@@ -3676,9 +3733,9 @@ local function makePiece(idx: number, p)
 	-- name tag
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.fromOffset(160, 44)
-	tag.StudsOffsetWorldSpace = V(0, 9.5, 0)
+	tag.StudsOffsetWorldSpace = V(0, 10.5, 0)
 	tag.LightInfluence = 0
-	tag.MaxDistance = 160
+	tag.MaxDistance = 90
 	tag.Parent = rig.parts[1]
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.fromScale(1, 1)
@@ -4109,6 +4166,82 @@ local function duel(aIdx: number, dIdx: number, sa: number, sd: number)
 	floatText(mid + V(0, 3, 0), `⚡ {sa} vs {sd} ⚡`, Color3.fromHex("#bfe8ff"), 1.4, 10)
 end
 
+
+----------------------------------------------------------------------
+-- the big 3D die that floats next to the wizard whose turn it is
+----------------------------------------------------------------------
+local die = Instance.new("Part")
+die.Name = "MagicDie"
+die.Size = V(3.2, 3.2, 3.2)
+die.Anchored = true
+die.CanCollide = false
+die.Color = Color3.fromHex("#fff4f8")
+die.Material = Enum.Material.SmoothPlastic
+die.Parent = fxFolder
+do
+	local edge = Instance.new("SelectionBox")
+	edge.Adornee = die
+	edge.LineThickness = 0.06
+	edge.Color3 = Color3.fromHex("#ff5c8a")
+	edge.SurfaceTransparency = 1
+	edge.Parent = die
+	-- pip layouts on a 3x3 grid
+	local PIPS = {
+		{ 5 }, { 1, 9 }, { 1, 5, 9 }, { 1, 3, 7, 9 }, { 1, 3, 5, 7, 9 }, { 1, 3, 4, 6, 7, 9 },
+	}
+	local FACE_OF = { [1] = Enum.NormalId.Top, [6] = Enum.NormalId.Bottom, [2] = Enum.NormalId.Front, [5] = Enum.NormalId.Back, [3] = Enum.NormalId.Right, [4] = Enum.NormalId.Left }
+	for value, face in FACE_OF do
+		local g = Instance.new("SurfaceGui")
+		g.Face = face
+		g.CanvasSize = Vector2.new(300, 300)
+		g.LightInfluence = 0.6
+		g.Parent = die
+		for _, cell in PIPS[value] do
+			local cx, cy = (cell - 1) % 3, math.floor((cell - 1) / 3)
+			local dot = Instance.new("Frame")
+			dot.Size = UDim2.fromOffset(64, 64)
+			dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			dot.Position = UDim2.fromOffset(60 + cx * 90, 60 + cy * 90)
+			dot.BackgroundColor3 = if value == 1 then Color3.fromHex("#ff3a6a") else Color3.fromHex("#5a2a8a")
+			dot.Parent = g
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0.5, 0)
+			c.Parent = dot
+		end
+	end
+end
+-- rotation that puts each value on top
+local DIE_UP = {
+	[1] = CFrame.identity,
+	[6] = CFrame.Angles(math.pi, 0, 0),
+	[2] = CFrame.Angles(math.pi / 2, 0, 0),
+	[5] = CFrame.Angles(-math.pi / 2, 0, 0),
+	[3] = CFrame.Angles(0, 0, math.pi / 2),
+	[4] = CFrame.Angles(0, 0, -math.pi / 2),
+}
+local dieState = { value = 1, rollT = -10, dur = 1 }
+local function rollDie3D(face: number, dur: number)
+	dieState.value = face
+	dieState.rollT = os.clock()
+	dieState.dur = dur
+end
+local function updateDie(t: number, anchor: Vector3, side: Vector3)
+	local base = anchor + side * 4.5 + V(0, 4.5, 0)
+	local k = (t - dieState.rollT) / (dieState.dur * 0.75)
+	if k < 1 then
+		-- tumble up and come down
+		local h = math.sin(k * math.pi) * 6
+		local spin = (1 - k) * 18
+		die.CFrame = CF(base + V(0, h, 0)) * CFrame.Angles(t * spin, t * spin * 0.7, t * spin * 1.3)
+		die.Size = V(3.2, 3.2, 3.2) * (1 + 0.3 * math.sin(k * math.pi))
+	else
+		local settle = math.max(0, 1 - (k - 1) * 3)
+		local bob = math.sin(t * 2) * 0.25
+		die.Size = V(3.2, 3.2, 3.2)
+		die.CFrame = CF(base + V(0, bob + math.abs(math.sin(settle * 8)) * settle, 0)) * CFrame.Angles(0, t * 0.4, 0) * DIE_UP[dieState.value]
+	end
+end
+
 ----------------------------------------------------------------------
 -- player actions
 ----------------------------------------------------------------------
@@ -4247,6 +4380,7 @@ handlers.roll = function(idx, face)
 	waitingRoll = nil
 	refreshButtons()
 	ui:showDie(face, TIMING.roll)
+	rollDie3D(face, TIMING.roll)
 	setPose(idx, "cast", 0.7)
 end
 handlers.step = function(idx, fromId, toId)
@@ -4381,7 +4515,9 @@ RunService.RenderStepped:Connect(function(dt)
 	if fp then
 		local y = math.atan2(fp.yaw.Z, fp.yaw.X)
 		rigCam:setFocus(fp.pos, y)
+		updateDie(t, fp.pos, fp.yaw:Cross(V(0, 1, 0)))
 	end
+	die.Transparency = if fp then 0 else 1
 	rigCam:update(dt)
 	rainPart.CFrame = CF(rigCam.camera.CFrame.Position + V(0, 40, 0))
 	-- hazard animals
@@ -4530,11 +4666,12 @@ function Ui.new(handlers)
 
 	-- player chips
 	self.chipsRow = new("Frame", {
-		Size = UDim2.new(1, -20, 0, 60),
-		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.new(0, 840, 0, 60),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 10), -- top right, clear of Roblox's own buttons on the left
 		BackgroundTransparency = 1,
 		Parent = gui,
-	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }) })
+	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
 	self.chips = {}
 
 	-- log

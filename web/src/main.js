@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import data from '../../shared/game-data.json';
 import { buildBoard } from './layout.js';
 import { Game } from './engine.js';
@@ -7,7 +12,7 @@ import { loadAssets } from './assets.js';
 import { CHARACTERS } from './models.js';
 
 // Shown on the start screen so it's easy to tell which version is open.
-export const VERSION = 'Version 3 · 18 Dec 2026 · new wizards, dragon, item moments, 3D map';
+export const VERSION = 'Version 4 · 18 Dec 2026 · online with a code, glowing magic, wind and waves';
 import { CameraRig } from './cameras.js';
 import * as ui from './ui.js';
 import { store } from './store.js';
@@ -35,6 +40,32 @@ const world = new World(data, board, renderer);
 const rig = new CameraRig(world, canvas);
 rig.setView('board', true);
 
+// ---------- glow and finishing (bloom on magic lights, soft vignette) ----------
+// ?lite in the address turns it off for slow devices.
+const LITE = new URLSearchParams(location.search).has('lite');
+let composer = null, bloom = null;
+if (!LITE) {
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, target);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(window.innerWidth, window.innerHeight);
+  composer.addPass(new RenderPass(world.scene, rig.camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.4, 3.2);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass({
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+      void main(){
+        vec4 c = texture2D(tDiffuse, vUv);
+        float d = distance(vUv, vec2(0.5));
+        c.rgb *= mix(1.0, 0.78, smoothstep(0.45, 0.85, d));
+        gl_FragColor = c;
+      }`,
+  }));
+}
+
 let game = null; // the real Game (local play) or a mirror of the server's Game (online)
 let net = null; // online connection, or null for local play
 let focusIdx = 0;
@@ -45,6 +76,10 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   rig.resize(w, h);
+  if (composer) {
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(w, h);
+  }
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -79,7 +114,10 @@ function frame() {
   }
   rig.update(dt);
   world.update(dt, rig.camera, rig.focus);
-  renderer.render(world.scene, rig.camera);
+  if (composer) {
+    composer.passes[0].camera = rig.camera; // map view swaps cameras
+    composer.render(dt);
+  } else renderer.render(world.scene, rig.camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -381,22 +419,38 @@ function netName() {
   return n;
 }
 
-function connect(first) {
+// The free website has no game server, so there the host's browser runs the game and friends
+// connect to it directly. The Node server (npm run online) still works for Wi-Fi play.
+const useDirect = new URLSearchParams(location.search).has('p2p') || (!import.meta.env.DEV && location.port !== '8787');
+
+function onNetMessage(m) {
+  if (m.t === 'error') { $('#net-status').textContent = m.text; return; }
+  if (m.t === 'lobby') { showLobby(m); return; }
+  if (m.t === 'seats') { net.seats = m.seats; if (game) show.onState(game); return; }
+  // everything else plays back in order, so animations never overlap
+  net.queue = net.queue.then(() => handle(m)).catch((err) => console.error(err));
+}
+
+async function connect(first) {
   $('#net-status').textContent = 'Connecting…';
+  net = { you: null, seats: [], isHost: false, queue: Promise.resolve(), asks: new Map(), send: () => {} };
+  if (useDirect) {
+    const { hostGame, joinGame } = await import('./p2p.js');
+    const fail = (text) => { $('#net-status').textContent = text; if (game) ui.addLog(`🔌 ${text}`, 'bad'); };
+    const link = first.t === 'create'
+      ? hostGame(data, board, first, { onMessage: onNetMessage, onFail: fail })
+      : joinGame(first.code, first, { onMessage: onNetMessage, onFail: fail, onClosed: () => { if (game) ui.addLog('🔌 Lost connection to the host. The game stops if the host closes their page.', 'bad'); } });
+    net.send = link.send;
+    return;
+  }
   let ws;
   try { ws = new WebSocket(wsUrl()); } catch { $('#net-status').textContent = 'Online play needs the game server (see README).'; return; }
-  net = { ws, you: null, seats: [], isHost: false, queue: Promise.resolve(), asks: new Map(), send: (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)) };
+  net.ws = ws;
+  net.send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
   ws.onopen = () => net.send(first);
   ws.onerror = () => { $('#net-status').textContent = "Can't reach the game server. Is it running? (npm start)"; };
   ws.onclose = () => { if (game) ui.addLog('🔌 Lost connection to the game server.', 'bad'); };
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.t === 'error') { $('#net-status').textContent = m.text; return; }
-    if (m.t === 'lobby') { showLobby(m); return; }
-    if (m.t === 'seats') { net.seats = m.seats; if (game) show.onState(game); return; }
-    // everything else plays back in order, so animations never overlap
-    net.queue = net.queue.then(() => handle(m)).catch((err) => console.error(err));
-  };
+  ws.onmessage = (ev) => onNetMessage(JSON.parse(ev.data));
 }
 
 $('#btn-create').addEventListener('click', () => { unlockAudio(); const n = netName(); if (n) connect({ t: 'create', name: n }); });
@@ -417,7 +471,9 @@ function showLobby(m) {
   $('#hud').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
   $('#lobby-code').textContent = m.code;
-  $('#lobby-addr').textContent = location.hostname === 'localhost' ? 'Friends on your Wi-Fi need this computer\'s network address (shown in the server window).' : `Address: ${location.host}`;
+  $('#lobby-addr').textContent = useDirect
+    ? `Friends open ${location.host}${location.pathname} and join with this code. Keep this page open: your browser runs the game.`
+    : location.hostname === 'localhost' ? 'Friends on your Wi-Fi need this computer\'s network address (shown in the server window).' : `Address: ${location.host}`;
   const cnt = $('#lobby-count');
   cnt.innerHTML = '';
   $('#lobby-count-row').classList.toggle('hidden', !net.isHost);

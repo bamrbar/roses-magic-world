@@ -12,7 +12,7 @@ async function open(name) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
-  await page.goto(`${base}/?speed=4`);
+  await page.goto(`${base}/?speed=4${process.env.QS || ""}`);
   await page.waitForTimeout(1500);
   await page.click('#tab-online');
   await page.fill('#net-name', name);

@@ -14,6 +14,15 @@ Keys: Space = roll, 1-5 = 3D / Follow / Board / Map / POV camera, B = bag.
 
 ## Play online with friends on other computers
 
+**Easiest, from anywhere:** open https://bamrbar.github.io/roses-magic-world/, pick **🌐 Online**,
+type your name and **Create a game**. Send friends the 4-letter code; they open the same address
+and **Join**. No server is needed: the host's browser runs the game (`src/p2p.js`) and friends
+connect straight to it over WebRTC. PeerJS's free public broker only introduces the browsers.
+The host must keep their page open; if the host leaves, the game ends. A few strict school or
+office networks block direct connections; then use the server below.
+
+**With your own server (same Wi-Fi):**
+
 ```
 npm install
 npm run online
@@ -53,12 +62,14 @@ App Store release later: wrap `dist/` with Capacitor and build on a (cloud) Mac.
 | `src/models.js` | Animated magicians (with visible items), big cats, crocodile, snake, spider, traps, trees |
 | `src/textures.js` | Grass, dirt, stone, bark, fur, scales and water textures drawn in code |
 | `src/netstate.js` | Game snapshots sent between server and players |
-| `server/server.mjs` | Online server: rooms, lobby, runs the real game and sends events to everyone |
+| `src/room.js` | Online rooms: lobby, runs the real game and sends events to everyone (used by both the server and the host's browser) |
+| `src/p2p.js` | Online play on the free website: host's browser is the server, friends connect over WebRTC |
+| `server/server.mjs` | Optional Node server for online play (WebSockets) |
 | `src/cameras.js` | 3D / Follow / Board / Map / POV cameras |
 | `src/ui.js`, `src/style.css` | HUD, dice, bag, modals |
 | `src/main.js` | Wires it all together |
 | `test/simulate.mjs` | `node test/simulate.mjs 300` plays 300 bot games headless to check the rules |
 | `test/playtest.mjs` | With the dev server running, plays in headless Edge and saves screenshots |
-| `test/online.mjs` | `node test/online.mjs http://localhost:8787` plays one online game with two browsers |
+| `test/online.mjs` | `node test/online.mjs http://localhost:8787` plays one online game with two browsers (`QS="&p2p=1"` with the dev server tests the no-server mode) |
 | `test/look.mjs` | Screenshots of chosen views or tiles (`at:36`) |
 | `tools/make-icons.mjs` | Draws the app icons |

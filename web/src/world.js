@@ -129,6 +129,7 @@ export class World {
     this.buildDecor();
     this.buildWeather();
     this.buildSkyLife();
+    this.buildAmbience();
   }
 
   tilePos(id, out = new THREE.Vector3()) {
@@ -141,6 +142,8 @@ export class World {
     // Physically based sky (sun, haze, blue gradient) that also lights the scene.
     const sky = new Sky();
     sky.scale.setScalar(1800);
+    // the sky is very bright in HDR; tone it down on screen so only magic lights glow
+    sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * 0.42, 1.0 );');
     const u = sky.material.uniforms;
     u.turbidity.value = 5;
     u.rayleigh.value = 1.4;
@@ -241,6 +244,93 @@ export class World {
     sea.receiveShadow = true;
     this.scene.add(sea);
     this.sea = sea;
+    this.buildShore(R);
+  }
+
+  // White foam that laps against the island's edge.
+  buildShore(R) {
+    const pts = 160, rows = 3;
+    const shapeR = (a) => R * (1 + 0.06 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 7 + 2) + 0.03 * Math.sin(a * 13));
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= pts; i++) {
+      const a = (i / pts) * Math.PI * 2;
+      const r = shapeR(a) + 2.2; // past the bevel
+      for (let j = 0; j < rows; j++) {
+        const rr = r + j * 2.6 - 1.2;
+        pos.push(this.center.x + Math.cos(a) * rr, 0, this.center.z + Math.sin(a) * rr * 0.95);
+        uv.push(i / pts, j / (rows - 1));
+      }
+    }
+    for (let i = 0; i < pts; i++) for (let j = 0; j < rows - 1; j++) {
+      const a = i * rows + j, b = a + rows;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const mat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, fog: true });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = windTime;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          {
+            float v = vMapUv.y;
+            float u = vMapUv.x * 160.0;
+            float wave = sin(v * 9.0 - uWindTime * 1.6 + sin(u * 0.35) * 1.5);
+            float n = 0.55 + 0.45 * sin(u * 1.7 + uWindTime * 0.5) * sin(u * 0.63 - uWindTime * 0.3);
+            float band = smoothstep(0.55, 0.95, wave) * (1.0 - v) * n;
+            float edge = (1.0 - smoothstep(0.0, 0.35, v)) * 0.55;
+            diffuseColor.a *= clamp(band * 0.8 + edge, 0.0, 0.85);
+          }`);
+    };
+    // MeshBasicMaterial only passes vUv when it has a map, so give it a plain white one
+    const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    white.needsUpdate = true;
+    mat.map = white;
+    const foam = new THREE.Mesh(g, mat);
+    foam.position.y = -1.5;
+    foam.renderOrder = 2;
+    this.scene.add(foam);
+  }
+
+  // Fireflies floating over the grass.
+  buildAmbience() {
+    // fireflies: tiny warm lights that drift and blink
+    const N = 220;
+    const geo = new THREE.BufferGeometry();
+    const p = new Float32Array(N * 3), home = new Float32Array(N * 3), cols = new Float32Array(N * 3);
+    const c = new THREE.Color();
+    let k = 0;
+    while (k < N) {
+      const a = this.rand() * Math.PI * 2, r = Math.sqrt(this.rand()) * this.radius;
+      const x = this.center.x + Math.cos(a) * r, z = this.center.z + Math.sin(a) * r;
+      home[k * 3] = x; home[k * 3 + 1] = 0.6 + this.rand() * 2.5; home[k * 3 + 2] = z;
+      c.set(['#fff3a0', '#c8ff9a', '#ffd27a', '#e6b8ff'][k % 4]);
+      cols[k * 3] = c.r; cols[k * 3 + 1] = c.g; cols[k * 3 + 2] = c.b;
+      k++;
+    }
+    p.set(home);
+    geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    this.fireflies = { pts: new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.35, map: softDot(), vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })), home, N };
+    this.scene.add(this.fireflies.pts);
+  }
+
+  updateAmbience(dt) {
+    const t = this.time;
+    windTime.value = t;
+    if (this.sky.material.uniforms.time) this.sky.material.uniforms.time.value = t * 60;
+    const f = this.fireflies;
+    const arr = f.pts.geometry.attributes.position.array;
+    for (let i = 0; i < f.N; i++) {
+      arr[i * 3] = f.home[i * 3] + Math.sin(t * 0.4 + i) * 0.8;
+      arr[i * 3 + 1] = f.home[i * 3 + 1] + Math.sin(t * 0.9 + i * 1.7) * 0.4;
+      arr[i * 3 + 2] = f.home[i * 3 + 2] + Math.cos(t * 0.35 + i * 0.6) * 0.8;
+    }
+    f.pts.geometry.attributes.position.needsUpdate = true;
+    f.pts.material.opacity = 0.55 + 0.35 * Math.sin(t * 2.3);
   }
 
   // A flat ribbon following a list of nodes (roads, rivers).
@@ -512,7 +602,7 @@ export class World {
   addPortal(n) {
     const g = new THREE.Group();
     g.position.set(n.x, TILE_Y, n.z);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.13, 12, 40), new THREE.MeshStandardMaterial({ color: '#b07cff', emissive: '#8a3dff', emissiveIntensity: 1.6 }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.13, 12, 40), new THREE.MeshStandardMaterial({ color: '#b07cff', emissive: '#8a3dff', emissiveIntensity: 10 }));
     ring.position.y = 1.3;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.92, 32), new THREE.MeshBasicMaterial({ map: emojiTexture('🌀', 128), transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
     disc.position.y = 1.3;
@@ -523,7 +613,7 @@ export class World {
   }
 
   addCrystal(n) {
-    const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshStandardMaterial({ color: '#7ff0ff', emissive: '#28c8ff', emissiveIntensity: 1.2, roughness: 0.2 }));
+    const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshStandardMaterial({ color: '#7ff0ff', emissive: '#28c8ff', emissiveIntensity: 7, roughness: 0.2 }));
     c.position.set(n.x, 2.0, n.z);
     c.castShadow = true;
     this.scene.add(c);
@@ -586,7 +676,7 @@ export class World {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 3.4, 10), stone);
       p.position.set(0, 1.7, side * 1.9);
       p.castShadow = true;
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshStandardMaterial({ color: '#ff9ec4', emissive: '#ff5c8a', emissiveIntensity: 1.2 }));
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), new THREE.MeshStandardMaterial({ color: '#ff9ec4', emissive: '#ff5c8a', emissiveIntensity: 7 }));
       orb.position.set(0, 3.6, side * 1.9);
       gate.add(p, orb);
     }
@@ -678,7 +768,7 @@ export class World {
     const tg = treeGeometries();
     const N = 120;
     const trunks = new THREE.InstancedMesh(tg.trunk, bark, N);
-    const crowns = new THREE.InstancedMesh(tg.leaves, leafMaterial('#ffffff'), N);
+    const crowns = new THREE.InstancedMesh(tg.leaves, addWind(leafMaterial('#ffffff'), 0.18, 6), N);
     const greens = ['#3a6e2a', '#476f2c', '#2f6230', '#557d34', '#b8739a', '#5e7f32'];
     const n1 = this.scatter(N, 4.2, 4, (x, z, i) => {
       const s = 0.8 + this.rand() * 0.6;
@@ -691,7 +781,7 @@ export class World {
     const pg = pineGeometries();
     const P = 90;
     const pTrunks = new THREE.InstancedMesh(pg.trunk, bark, P);
-    const pLeaves = new THREE.InstancedMesh(pg.leaves, leafMaterial('#ffffff'), P);
+    const pLeaves = new THREE.InstancedMesh(pg.leaves, addWind(leafMaterial('#ffffff'), 0.12, 7), P);
     const n2 = this.scatter(P, 3.8, 3, (x, z, i) => {
       const s = 0.8 + this.rand() * 0.7;
       q.setFromAxisAngle(up, this.rand() * Math.PI * 2);
@@ -703,7 +793,7 @@ export class World {
 
     // bushes
     const B = 70;
-    const bushes = new THREE.InstancedMesh(bushGeometry(3), leafMaterial('#ffffff'), B);
+    const bushes = new THREE.InstancedMesh(bushGeometry(3), addWind(leafMaterial('#ffffff'), 0.05, 1.2), B);
     const n3 = this.scatter(B, 2.4, 2, (x, z, i) => {
       const s = 0.5 + this.rand() * 0.6;
       q.setFromAxisAngle(up, this.rand() * Math.PI * 2);
@@ -742,7 +832,7 @@ export class World {
     const tuftGeo = mergeGeos(blade);
     tuftGeo.computeVertexNormals();
     const G = 2600;
-    const tufts = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 1 }), G);
+    const tufts = new THREE.InstancedMesh(tuftGeo, addWind(new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: 1 }), 0.09, 0.45), G);
     const gn = this.scatter(G, 1.35, 1, (x, z, i) => {
       const s = 0.7 + this.rand() * 0.9;
       q.setFromAxisAngle(up, this.rand() * 6.28);
@@ -768,7 +858,7 @@ export class World {
     // glowing magic mushrooms
     const capGeo = new THREE.SphereGeometry(0.42, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2); capGeo.translate(0, 0.55, 0);
     const stemGeo = new THREE.CylinderGeometry(0.1, 0.14, 0.6, 8); stemGeo.translate(0, 0.3, 0);
-    const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ color: '#b56cff', emissive: '#7a2cff', emissiveIntensity: 0.9, roughness: 0.4 }), 30);
+    const caps = new THREE.InstancedMesh(capGeo, new THREE.MeshStandardMaterial({ color: '#b56cff', emissive: '#7a2cff', emissiveIntensity: 6, roughness: 0.4 }), 30);
     const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshStandardMaterial({ color: '#fff4e0' }), 30);
     const mn = this.scatter(30, 1.8, 3, (x, z, i) => {
       const s = 0.5 + this.rand() * 0.9;
@@ -835,7 +925,7 @@ export class World {
     this.fire.pts.frustumCulled = false;
     this.scene.add(this.fire.pts);
     // floating paper lanterns
-    const lantern = new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ff9d2e', emissiveIntensity: 1.6, roughness: 0.6 });
+    const lantern = new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ff9d2e', emissiveIntensity: 8, roughness: 0.6 });
     const lg = new THREE.CylinderGeometry(0.22, 0.18, 0.45, 10);
     this.lanterns = [];
     for (let i = 0; i < 18; i++) {
@@ -1378,6 +1468,7 @@ export class World {
     }
     for (const tr of this.trapObjs.values()) tr.update(dt);
     this.updateSkyLife(dt);
+    this.updateAmbience(dt);
 
     // weather
     this.rainAmount += (this.rainTarget - this.rainAmount) * Math.min(1, dt * 1.5);
@@ -1404,6 +1495,31 @@ export class World {
     this.waterNormal.offset.set(t * 0.006, t * 0.004);
     this.riverNormal.offset.set(-t * 0.05, t * 0.03);
   }
+}
+
+// Shared clock for wind and shore shaders.
+const windTime = { value: 0 };
+// Makes a material sway in the wind: higher vertices move more, each instance on its own phase.
+function addWind(material, strength = 0.12, height = 1) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec3 base = vec3(0.0);
+          #ifdef USE_INSTANCING
+            base = instanceMatrix[3].xyz;
+          #endif
+          float h = clamp(transformed.y / ${height.toFixed(2)}, 0.0, 1.5);
+          float ph = base.x * 0.21 + base.z * 0.17;
+          float gust = 0.6 + 0.4 * sin(uWindTime * 0.7 + base.x * 0.03);
+          transformed.x += sin(uWindTime * 1.9 + ph) * ${strength.toFixed(3)} * h * h * gust;
+          transformed.z += cos(uWindTime * 1.4 + ph * 1.3) * ${(strength * 0.6).toFixed(3)} * h * h * gust;
+        }`);
+  };
+  material.customProgramCacheKey = () => `wind${strength}${height}`;
+  return material;
 }
 
 function softDot() {

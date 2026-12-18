@@ -10,7 +10,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-await page.goto('http://localhost:5173/?speed=3');
+await page.goto('http://localhost:5173/?speed=3' + (process.env.QS || ''));
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForTimeout(2500);

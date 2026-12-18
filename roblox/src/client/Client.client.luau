@@ -6,6 +6,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+pcall(function()
+	-- the race shows its own player list, so hide Roblox's
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+end)
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
 
@@ -21,6 +26,12 @@ local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
 local Ev: RemoteEvent = remotes:WaitForChild("Ev")
 local Act: RemoteEvent = remotes:WaitForChild("Act")
 local island = workspace:WaitForChild("Island")
+-- the server measures the real grass height when it builds the island
+while island:GetAttribute("TileY") == nil do
+	task.wait(0.1)
+end
+Config.GROUND_Y = island:GetAttribute("GroundY")
+Config.TILE_Y = island:GetAttribute("TileY")
 
 local me = Players.LocalPlayer
 local S = Config.SCALE
@@ -198,7 +209,7 @@ local function slotOffset(idx: number, nodeId: string)
 	end
 	local k = table.find(here, idx) or 1
 	local a = (k - 1) / #here * math.pi * 2
-	return V(math.cos(a) * 2.2, 0, math.sin(a) * 2.2)
+	return V(math.cos(a) * 3.2, 0, math.sin(a) * 3.2)
 end
 
 local function makePiece(idx: number, p)
@@ -215,9 +226,9 @@ local function makePiece(idx: number, p)
 	-- name tag
 	local tag = Instance.new("BillboardGui")
 	tag.Size = UDim2.fromOffset(160, 44)
-	tag.StudsOffsetWorldSpace = V(0, 9.5, 0)
+	tag.StudsOffsetWorldSpace = V(0, 10.5, 0)
 	tag.LightInfluence = 0
-	tag.MaxDistance = 160
+	tag.MaxDistance = 90
 	tag.Parent = rig.parts[1]
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.fromScale(1, 1)
@@ -648,6 +659,82 @@ local function duel(aIdx: number, dIdx: number, sa: number, sd: number)
 	floatText(mid + V(0, 3, 0), `⚡ {sa} vs {sd} ⚡`, Color3.fromHex("#bfe8ff"), 1.4, 10)
 end
 
+
+----------------------------------------------------------------------
+-- the big 3D die that floats next to the wizard whose turn it is
+----------------------------------------------------------------------
+local die = Instance.new("Part")
+die.Name = "MagicDie"
+die.Size = V(3.2, 3.2, 3.2)
+die.Anchored = true
+die.CanCollide = false
+die.Color = Color3.fromHex("#fff4f8")
+die.Material = Enum.Material.SmoothPlastic
+die.Parent = fxFolder
+do
+	local edge = Instance.new("SelectionBox")
+	edge.Adornee = die
+	edge.LineThickness = 0.06
+	edge.Color3 = Color3.fromHex("#ff5c8a")
+	edge.SurfaceTransparency = 1
+	edge.Parent = die
+	-- pip layouts on a 3x3 grid
+	local PIPS = {
+		{ 5 }, { 1, 9 }, { 1, 5, 9 }, { 1, 3, 7, 9 }, { 1, 3, 5, 7, 9 }, { 1, 3, 4, 6, 7, 9 },
+	}
+	local FACE_OF = { [1] = Enum.NormalId.Top, [6] = Enum.NormalId.Bottom, [2] = Enum.NormalId.Front, [5] = Enum.NormalId.Back, [3] = Enum.NormalId.Right, [4] = Enum.NormalId.Left }
+	for value, face in FACE_OF do
+		local g = Instance.new("SurfaceGui")
+		g.Face = face
+		g.CanvasSize = Vector2.new(300, 300)
+		g.LightInfluence = 0.6
+		g.Parent = die
+		for _, cell in PIPS[value] do
+			local cx, cy = (cell - 1) % 3, math.floor((cell - 1) / 3)
+			local dot = Instance.new("Frame")
+			dot.Size = UDim2.fromOffset(64, 64)
+			dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			dot.Position = UDim2.fromOffset(60 + cx * 90, 60 + cy * 90)
+			dot.BackgroundColor3 = if value == 1 then Color3.fromHex("#ff3a6a") else Color3.fromHex("#5a2a8a")
+			dot.Parent = g
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0.5, 0)
+			c.Parent = dot
+		end
+	end
+end
+-- rotation that puts each value on top
+local DIE_UP = {
+	[1] = CFrame.identity,
+	[6] = CFrame.Angles(math.pi, 0, 0),
+	[2] = CFrame.Angles(math.pi / 2, 0, 0),
+	[5] = CFrame.Angles(-math.pi / 2, 0, 0),
+	[3] = CFrame.Angles(0, 0, math.pi / 2),
+	[4] = CFrame.Angles(0, 0, -math.pi / 2),
+}
+local dieState = { value = 1, rollT = -10, dur = 1 }
+local function rollDie3D(face: number, dur: number)
+	dieState.value = face
+	dieState.rollT = os.clock()
+	dieState.dur = dur
+end
+local function updateDie(t: number, anchor: Vector3, side: Vector3)
+	local base = anchor + side * 4.5 + V(0, 4.5, 0)
+	local k = (t - dieState.rollT) / (dieState.dur * 0.75)
+	if k < 1 then
+		-- tumble up and come down
+		local h = math.sin(k * math.pi) * 6
+		local spin = (1 - k) * 18
+		die.CFrame = CF(base + V(0, h, 0)) * CFrame.Angles(t * spin, t * spin * 0.7, t * spin * 1.3)
+		die.Size = V(3.2, 3.2, 3.2) * (1 + 0.3 * math.sin(k * math.pi))
+	else
+		local settle = math.max(0, 1 - (k - 1) * 3)
+		local bob = math.sin(t * 2) * 0.25
+		die.Size = V(3.2, 3.2, 3.2)
+		die.CFrame = CF(base + V(0, bob + math.abs(math.sin(settle * 8)) * settle, 0)) * CFrame.Angles(0, t * 0.4, 0) * DIE_UP[dieState.value]
+	end
+end
+
 ----------------------------------------------------------------------
 -- player actions
 ----------------------------------------------------------------------
@@ -786,6 +873,7 @@ handlers.roll = function(idx, face)
 	waitingRoll = nil
 	refreshButtons()
 	ui:showDie(face, TIMING.roll)
+	rollDie3D(face, TIMING.roll)
 	setPose(idx, "cast", 0.7)
 end
 handlers.step = function(idx, fromId, toId)
@@ -920,7 +1008,9 @@ RunService.RenderStepped:Connect(function(dt)
 	if fp then
 		local y = math.atan2(fp.yaw.Z, fp.yaw.X)
 		rigCam:setFocus(fp.pos, y)
+		updateDie(t, fp.pos, fp.yaw:Cross(V(0, 1, 0)))
 	end
+	die.Transparency = if fp then 0 else 1
 	rigCam:update(dt)
 	rainPart.CFrame = CF(rigCam.camera.CFrame.Position + V(0, 40, 0))
 	-- hazard animals

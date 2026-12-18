@@ -9,7 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("RMW"):WaitForChild("Config"))
 
 local S = Config.SCALE
-local GY = Config.GROUND_Y
+local GY = Config.GROUND_Y -- replaced by the measured grass height in build()
 local V = Vector3.new
 local CF = CFrame.new
 
@@ -247,6 +247,7 @@ function WorldBuilder.build(data, board)
 		minZ, maxZ = math.min(minZ, n.z * S), math.max(maxZ, n.z * S)
 	end
 	local center = V((minX + maxX) / 2, GY, (minZ + maxZ) / 2)
+	local _ = center
 	local radius = math.max(maxX - minX, maxZ - minZ) / 2 + 40
 	root:SetAttribute("CenterX", center.X)
 	root:SetAttribute("CenterZ", center.Z)
@@ -281,18 +282,59 @@ function WorldBuilder.build(data, board)
 		T:FillBall(p, 10 + rng:NextNumber() * 8, if rng:NextNumber() < 0.3 then Enum.Material.Rock else Enum.Material.Grass)
 	end
 
-	-- road between tiles, and river water under river tiles
+	-- Terrain smooths the fills, so measure where the grass really ends up and build on that.
+	local terrainOnly = RaycastParams.new()
+	terrainOnly.FilterType = Enum.RaycastFilterType.Include
+	terrainOnly.FilterDescendantsInstances = { T }
+	local function groundAt(x: number, z: number): number
+		local r = Workspace:Raycast(V(x, 200, z), V(0, -400, 0), terrainOnly)
+		return if r then r.Position.Y else GY
+	end
+	-- terrain collision catches up a moment after the fills; wait until rays hit it
+	for _ = 1, 50 do
+		if Workspace:Raycast(V(center.X, 200, center.Z), V(0, -400, 0), terrainOnly) then
+			break
+		end
+		task.wait(0.1)
+	end
+	local heights = {}
+	for _, n in board.nodes do
+		table.insert(heights, groundAt(n.x * S, n.z * S))
+	end
+	table.sort(heights)
+	GY = heights[math.ceil(#heights / 2)]
+	Config.GROUND_Y = GY
+	Config.TILE_Y = GY + 0.9
+	root:SetAttribute("GroundY", GY)
+	root:SetAttribute("TileY", Config.TILE_Y)
+	center = V(center.X, GY, center.Z)
+	WorldBuilder.groundAt = groundAt
+
+	-- road between tiles (dirt), and water under river tiles, painted into the top of the grass
+	local grassy = { Enum.Material.Grass, Enum.Material.LeafyGrass }
+	local function paint(pos: Vector3, half: number, mat)
+		local lo = Vector3.new(pos.X - half, GY - 4, pos.Z - half)
+		local hi = Vector3.new(pos.X + half, GY + 4, pos.Z + half)
+		local region = Region3.new(lo, hi):ExpandToGrid(4)
+		for _, g in grassy do
+			T:ReplaceMaterial(region, 4, g, mat)
+		end
+		if mat == Enum.Material.Water then
+			T:ReplaceMaterial(region, 4, Enum.Material.Ground, mat)
+		end
+	end
 	for _, n in board.nodes do
 		for _, nid in n.next do
 			local m = board.byId[nid]
-			local a, b = V(n.x * S, GY - 0.6, n.z * S), V(m.x * S, GY - 0.6, m.z * S)
-			local mid = (a + b) / 2
-			local len = (b - a).Magnitude
-			local mat = if n.zone == "river" or m.zone == "river" then Enum.Material.Water else Enum.Material.Ground
-			T:FillBlock(CFrame.lookAt(mid, b), V(if mat == Enum.Material.Water then 9 else 5, 1.6, len + 2), mat)
+			local a, b = V(n.x * S, GY, n.z * S), V(m.x * S, GY, m.z * S)
+			local river = n.zone == "river" and m.zone == "river"
+			local steps = math.max(1, math.floor((b - a).Magnitude / 3))
+			for k = 0, steps do
+				paint(a:Lerp(b, k / steps), if river then 5 else 2, if river then Enum.Material.Water else Enum.Material.Ground)
+			end
 		end
 		if n.zone == "river" then
-			T:FillCylinder(CF(n.x * S, GY - 1.1, n.z * S), 2.2, 6.5, Enum.Material.Water)
+			paint(V(n.x * S, GY, n.z * S), 7, Enum.Material.Water)
 		end
 	end
 
@@ -376,6 +418,7 @@ function WorldBuilder.build(data, board)
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 6)
 		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z) - 0.3, p.Z)
 		if not nearRoad(p, 9) then
 			tree(decor, p, rng)
 			placed += 1
@@ -384,7 +427,8 @@ function WorldBuilder.build(data, board)
 	for _ = 1, 80 do
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 4)
-		local p = center + V(math.cos(a) * r, 0.3, math.sin(a) * r)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z) + 0.3, p.Z)
 		if not nearRoad(p, 6) then
 			local s = rng:NextNumber(0.8, 2.6)
 			part(decor, "Ball", V(s * 1.4, s, s * 1.2), C("#8a8a86"):Lerp(C("#6a6a60"), rng:NextNumber()), CF(p) * CFrame.Angles(0, rng:NextNumber() * 6, 0), { Material = Enum.Material.Rock })
@@ -394,7 +438,8 @@ function WorldBuilder.build(data, board)
 	for _ = 1, 260 do
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 4)
-		local p = center + V(math.cos(a) * r, GY + 0.35, math.sin(a) * r)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z) + 0.2, p.Z)
 		if not nearRoad(p, 5) then
 			part(decor, "Ball", V(0.6, 0.4, 0.6), flowerColors[rng:NextInteger(1, #flowerColors)], CF(p), { CanCollide = false, CastShadow = false })
 		end
@@ -403,7 +448,8 @@ function WorldBuilder.build(data, board)
 	for _ = 1, 40 do
 		local a = rng:NextNumber() * math.pi * 2
 		local r = math.sqrt(rng:NextNumber()) * (radius - 6)
-		local p = center + V(math.cos(a) * r, GY, math.sin(a) * r)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		p = V(p.X, groundAt(p.X, p.Z), p.Z)
 		if not nearRoad(p, 6) then
 			part(decor, "Cylinder", V(0.5, 1.4, 0.5), C("#f2ead8"), CF(p + V(0, 0.7, 0)))
 			part(decor, "Ball", V(2, 1.1, 2), C("#c58cff"), CF(p + V(0, 1.5, 0)), { Material = Enum.Material.Neon, Transparency = 0.1 })
