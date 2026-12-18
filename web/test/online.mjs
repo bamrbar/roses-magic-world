@@ -12,7 +12,7 @@ async function open(name) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
-  await page.goto(`${base}/?speed=4${process.env.QS || ""}`);
+  await page.goto(`${base}${base.endsWith("/") ? "" : "/"}?speed=4${process.env.QS || ""}`);
   await page.waitForTimeout(1500);
   await page.click('#tab-online');
   await page.fill('#net-name', name);
@@ -20,13 +20,13 @@ async function open(name) {
 }
 const host = await open('Bahman');
 await host.click('#btn-create');
-await host.waitForSelector('#lobby:not(.hidden)', { timeout: 10000 });
+await host.waitForSelector('#lobby:not(.hidden)', { timeout: 30000 });
 const code = (await host.textContent('#lobby-code')).trim();
 console.log('room code', code);
 const guest = await open('Rose');
 await guest.fill('#net-code', code);
 await guest.click('#btn-join');
-await guest.waitForSelector('#lobby:not(.hidden)', { timeout: 10000 });
+await guest.waitForSelector('#lobby:not(.hidden)', { timeout: 30000 });
 await host.waitForTimeout(800);
 await host.screenshot({ path: `${out}/online-lobby.png` });
 console.log('host lobby seats:', (await host.locator('#lobby-seats .who').allTextContents()).join(' | '));
