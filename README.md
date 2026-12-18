@@ -8,3 +8,5 @@ and race your rivals along a winding 100-tile island road to Rose's Castle.
 - `shared/game-data.json`: board and rule numbers used by both.
 - `docs/GAME-DESIGN.md`: the full rules.
 - `art/CREDITS.md`: where outside art came from (all CC0).
+
+Play in your browser: https://bamrbar.github.io/roses-magic-world/ (rebuilt automatically from `main` by `.github/workflows/pages.yml`).
