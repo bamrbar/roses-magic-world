@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Rose's Magic World</title>
+  <meta name="claude:search" content="A 3D dice race board game for 2 to 4 players or bots on a winding 100-tile magic island. Players roll a die, pick main road or shortcut at signposts, collect swords, potions, wings and shields from chests, fight animals and duel rivals to reach the castle first. Camera views: 3D follow, whole board, flat map and first-person." />
+  <meta name="description" content="A magical 3D dice race for 2 to 4 wizards." />
+  <meta name="theme-color" content="#2a1d4e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Rose's World" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- In-game HUD -->
+  <div id="hud" class="hidden">
+    <div id="players"></div>
+    <div id="topright">
+      <div id="weather"></div>
+      <button id="btn-sound" class="round" title="Sound">🔊</button>
+      <button id="btn-help" class="round" title="How to play">❔</button>
+    </div>
+    <div id="log"></div>
+    <div id="belt"></div>
+    <div id="bottom">
+      <div id="views">
+        <button data-view="3d" title="3D view from above"><span>🧭</span>3D</button>
+        <button data-view="follow" title="Follow the wizard"><span>🧙</span>Follow</button>
+        <button data-view="board" title="Whole board"><span>🎲</span>Board</button>
+        <button data-view="map" title="3D map of the island"><span>🗺️</span>Map</button>
+        <button data-view="pov" title="Wizard's eyes"><span>👁️</span>POV</button>
+      </div>
+      <div id="actions">
+        <button id="btn-bag" class="secondary"><span>🎒</span><b id="bag-count">0</b></button>
+        <button id="btn-roll" disabled>Roll</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="banner"></div>
+
+  <!-- Die -->
+  <div id="dice-wrap" class="hidden">
+    <div id="dice">
+      <div class="face f1"><i></i></div>
+      <div class="face f2"><i></i><i></i></div>
+      <div class="face f3"><i></i><i></i><i></i></div>
+      <div class="face f4"><i></i><i></i><i></i><i></i></div>
+      <div class="face f5"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="face f6"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+
+  <!-- Setup screen -->
+  <div id="setup" class="screen">
+    <div class="card setup-card">
+      <h1><span class="rose">🌹</span> Rose's Magic World</h1>
+      <p class="tag">Roll the die, grab magic items, beat wild animals and race your rivals to Rose's Castle!</p>
+      <div class="tabs">
+        <button id="tab-local" class="on">🏠 This device</button>
+        <button id="tab-online">🌐 Online</button>
+      </div>
+      <div id="local-panel">
+      <div class="count-row">
+        <span>Players</span>
+        <div id="count-btns">
+          <button data-n="2">2</button><button data-n="3">3</button><button data-n="4" class="on">4</button>
+        </div>
+      </div>
+      <div id="seat-list"></div>
+      <button id="btn-start" class="big">Start the race ✨</button>
+      </div>
+      <div id="online-panel" class="hidden">
+        <p class="tag">Play from different computers. One person creates a game and shares the 4-letter code; the others join with it.</p>
+        <label class="field">Your name<input id="net-name" maxlength="12" placeholder="Your wizard name" /></label>
+        <button id="btn-create" class="big">Create a game ✨</button>
+        <div class="or">or join one</div>
+        <div class="join-row">
+          <input id="net-code" maxlength="4" placeholder="CODE" autocapitalize="characters" />
+          <button id="btn-join" class="big">Join</button>
+        </div>
+        <p id="net-status" class="tag"></p>
+      </div>
+      <button id="btn-rules" class="link">How to play</button>
+    </div>
+  </div>
+
+  <!-- Online lobby -->
+  <div id="lobby" class="screen hidden">
+    <div class="card">
+      <h2>🌐 Game code</h2>
+      <div id="lobby-code" class="code"></div>
+      <p class="tag">Friends open this game on their computer, choose <b>Online</b>, and join with this code.</p>
+      <div id="lobby-addr" class="tag"></div>
+      <div class="count-row" id="lobby-count-row"><span>Players</span><div id="lobby-count"></div></div>
+      <div id="lobby-seats"></div>
+      <button id="btn-lobby-start" class="big">Start the race ✨</button>
+      <p id="lobby-wait" class="tag"></p>
+      <button id="btn-lobby-leave" class="link">Leave</button>
+    </div>
+  </div>
+
+  <!-- Generic modal -->
+  <div id="modal" class="screen hidden">
+    <div class="card">
+      <h2 id="modal-title"></h2>
+      <div id="modal-body"></div>
+      <div id="modal-options"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

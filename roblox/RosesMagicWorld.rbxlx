@@ -1,0 +1,4939 @@
+<roblox version="4">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <Color3 name="Ambient">
+        <R>0.12</R>
+        <G>0.12</G>
+        <B>0.14</B>
+      </Color3>
+      <float name="Brightness">2.4</float>
+      <float name="ClockTime">15.2</float>
+      <float name="EnvironmentDiffuseScale">0.6</float>
+      <float name="EnvironmentSpecularScale">0.8</float>
+      <float name="GeographicLatitude">35</float>
+      <bool name="GlobalShadows">true</bool>
+      <Color3 name="OutdoorAmbient">
+        <R>0.45</R>
+        <G>0.47</G>
+        <B>0.5</B>
+      </Color3>
+      <float name="ShadowSoftness">0.25</float>
+      <token name="Technology">4</token>
+    </Properties>
+  </Item>
+  <Item class="Players" referent="1">
+    <Properties>
+      <string name="Name">Players</string>
+      <bool name="CharacterAutoLoads">false</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="2">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="3">
+      <Properties>
+        <string name="Name">RMW</string>
+      </Properties>
+      <Item class="ModuleScript" referent="4">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!strict
+-- Things both the server and the players' screens need: world scale, the four
+-- original wizard characters, and how long each animation takes on screen.
+
+local Config = {}
+
+-- The shared layout is in metres; one tile gap is 2.6. Roblox studs are smaller,
+-- so everything on the board is scaled up by this much.
+Config.SCALE = 4
+Config.GROUND_Y = 2 -- top of the island grass
+Config.TILE_Y = Config.GROUND_Y + 0.9 -- top face of a tile
+
+-- Our own wizard-school characters (original names and designs).
+Config.CHARACTERS = {
+	{
+		key = "rose",
+		name = "Rose Emberbriar",
+		short = "Rose",
+		title = "Ember Witch",
+		robe = Color3.fromHex("#d8346a"),
+		trim = Color3.fromHex("#ffd36b"),
+		hat = "wide",
+		hair = Color3.fromHex("#8a2d1c"),
+		skin = Color3.fromHex("#f2c7a5"),
+		familiar = "ember",
+		color = "#ff5c8a",
+	},
+	{
+		key = "teal",
+		name = "Teal Stormwick",
+		short = "Teal",
+		title = "Storm Squire",
+		robe = Color3.fromHex("#1f9e94"),
+		trim = Color3.fromHex("#cfe8ff"),
+		hat = "tall",
+		hair = Color3.fromHex("#1d1d28"),
+		skin = Color3.fromHex("#c99474"),
+		familiar = "wisp",
+		color = "#2ec4b6",
+	},
+	{
+		key = "sunny",
+		name = "Sunny Brightmask",
+		short = "Sunny",
+		title = "Sun-Mask Alchemist",
+		robe = Color3.fromHex("#e0a422"),
+		trim = Color3.fromHex("#7a3b10"),
+		hat = "crooked",
+		hair = Color3.fromHex("#f4e3b0"),
+		skin = Color3.fromHex("#8d5a3b"),
+		familiar = "sunbird",
+		color = "#ffbf3c",
+	},
+	{
+		key = "violet",
+		name = "Violet Nightquill",
+		short = "Violet",
+		title = "Moon Sage",
+		robe = Color3.fromHex("#6a3fd0"),
+		trim = Color3.fromHex("#c8d4ff"),
+		hat = "tall",
+		hair = Color3.fromHex("#e8e8f0"),
+		skin = Color3.fromHex("#e8bfa0"),
+		familiar = "moondrake",
+		color = "#9b6cff",
+	},
+}
+
+-- Seconds each animation takes on screen, so the server waits for players to see it.
+Config.TIMING = {
+	roll = 1.2,
+	hop = 0.3,
+	duel = 1.4,
+	portal = 1.0,
+	knockback = 0.9,
+	spotlight = 4.2,
+	fly = function(dist: number): number
+		return math.min(2.0, 0.7 + dist / 40)
+	end,
+}
+
+-- Seconds a player has to answer a question before the game picks for them.
+Config.ANSWER_TIMEOUT = 25
+Config.ROLL_TIMEOUT = 60
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
+          <string name="Name">Engine</string>
+          <string name="Source"><![CDATA[--!nonstrict
+-- Rose's Magic World: rules engine (Luau port of web/src/engine.js and web/src/bot.js).
+-- No Instances here. The engine talks to the screen through an `io` table, so the
+-- same rules run on the server and can be tested headless. Functions that call io may yield.
+
+local Engine = {}
+Engine.__index = Engine
+
+local SAFE = { start = true, checkpoint = true, finish = true }
+local PRE_ROLL_ONLY = { wings = true, boots = true, trap = true }
+local STATUS_WORD = { asleep = "asleep", burned = "on fire", sneezing = "sneezing" }
+local STATUS_ICON = { burned = "🔥", asleep = "💤", sneezing = "🌶️", tripped = "🪤" }
+local ROMAN = { "I", "II", "III", "IV", "V" }
+
+local function roman(n: number): string
+	return ROMAN[n] or tostring(n)
+end
+Engine.roman = roman
+
+local function find(list, pred)
+	for i, v in list do
+		if pred(v, i) then
+			return v, i
+		end
+	end
+	return nil, nil
+end
+
+local function indexOf(list, value)
+	for i, v in list do
+		if v == value then
+			return i
+		end
+	end
+	return nil
+end
+
+-- setup: { {name, color, isBot, character}, ... }
+function Engine.new(data, board, io, setup, seed: number?)
+	local self = setmetatable({}, Engine)
+	self.data = data
+	self.board = board
+	self.io = io
+	local r = Random.new(seed or os.clock() * 1e6)
+	self.rng = function()
+		return r:NextNumber()
+	end
+	self.players = {}
+	for i, s in setup do
+		table.insert(self.players, {
+			idx = i,
+			name = s.name,
+			color = s.color,
+			isBot = s.isBot == true,
+			userId = s.userId,
+			character = s.character,
+			node = board.startId,
+			swords = 0,
+			items = {},
+			status = nil,
+			shieldSteps = 0,
+			bootsMult = 1,
+			slowed = false,
+			preRollUsed = false,
+			finished = false,
+			place = nil,
+			stats = { chests = 0, duelsWon = 0, animals = 0 },
+		})
+	end
+	self.turn = 1
+	self.round = 1
+	self.phase = "setup"
+	self.acceptingItems = false
+	self.traps = {} -- nodeId -> owner idx
+	self.wildlife = {}
+	for _, w in data.wildlife do
+		table.insert(self.wildlife, {
+			id = w.id,
+			kind = w.kind,
+			name = w.name,
+			emoji = w.emoji,
+			patrol = w.patrol,
+			swords = w.swords,
+			i = 1,
+			dir = 1,
+			clearedUntil = 0,
+		})
+	end
+	self.weather = { rain = 0, fog = 0 }
+	self.winner = nil
+	self.places = {}
+	self.over = false
+	self.busy = false
+	self.stepsPlanned = 0
+	return self
+end
+
+-- ---------- helpers ----------
+function Engine:node(id)
+	return self.board.byId[id]
+end
+function Engine:current()
+	return self.players[self.turn]
+end
+function Engine:isSafe(id)
+	return SAFE[self:node(id).kind] == true
+end
+function Engine:progressOf(p)
+	return self:node(p.node).progress
+end
+function Engine:rollDie()
+	return 1 + math.floor(self.rng() * self.data.dice.sides)
+end
+function Engine:randInt(a, b)
+	return a + math.floor(self.rng() * (b - a + 1))
+end
+function Engine:log(text, tone)
+	self.io.log(text, tone or "info")
+end
+function Engine:changed()
+	self.io.onState(self)
+end
+
+function Engine:ranking()
+	local list = table.clone(self.players)
+	table.sort(list, function(a, b)
+		return self:progressOf(a) > self:progressOf(b)
+	end)
+	return list
+end
+
+function Engine:lastSafe(id)
+	local n = self:node(id)
+	n = if n.prev then self:node(n.prev) else n
+	while n and n.kind ~= "checkpoint" and n.kind ~= "start" do
+		n = if n.prev then self:node(n.prev) else nil
+	end
+	return if n then n.id else self.board.startId
+end
+
+function Engine:wildlifeAt(id)
+	return (find(self.wildlife, function(w)
+		return w.clearedUntil <= self.round and w.patrol[w.i] == id
+	end))
+end
+
+function Engine:wildlifeNear(id)
+	local r = self.data.wildlifeRules.slowRange
+	return (find(self.wildlife, function(w)
+		if w.clearedUntil > self.round then
+			return false
+		end
+		local k = indexOf(w.patrol, id)
+		return k ~= nil and math.abs(k - w.i) <= r
+	end))
+end
+
+function Engine:rivalsInRange(p, range)
+	local mine = self:progressOf(p)
+	local out = {}
+	for _, q in self.players do
+		if q ~= p and not q.finished and not self:isSafe(q.node) and math.abs(self:progressOf(q) - mine) <= range then
+			table.insert(out, q)
+		end
+	end
+	return out
+end
+
+-- ---------- main loop ----------
+function Engine:run()
+	self.phase = "preroll"
+	self:changed()
+	self.io.announce(`{self:current().name} goes first!`)
+	while not self.over do
+		if not self:current().finished then
+			self:takeTurn(self:current())
+		end
+		if self.over then
+			break
+		end
+		self.turn = self.turn % #self.players + 1
+		if self.turn == 1 then
+			self:endRound()
+		end
+		self:changed()
+	end
+	self.phase = "over"
+	self:changed()
+	self.io.gameOver(self.winner, self)
+end
+
+function Engine:takeTurn(p)
+	p.preRollUsed = false
+	self.io.focus(p)
+
+	if p.status then
+		local st = p.status
+		st.turns -= 1
+		local icon = STATUS_ICON[st.type] or "😵"
+		self:log(`{icon} {p.name} is {st.type} and skips this turn{if st.turns > 0 then ` ({st.turns} more)` else ""}.`, "bad")
+		if st.turns <= 0 then
+			p.status = nil
+		end
+		self:changed()
+		self.io.pause(900)
+		return
+	end
+
+	local near = self:wildlifeNear(p.node)
+	if near and not self:isSafe(p.node) and not p.slowed then
+		if self:harm(p, `{near.emoji} The {near.name} prowls next to {p.name}`, "slow") then
+			p.slowed = true
+			self:log(`🐌 {p.name} is slowed by the {near.name}: roll will be halved.`, "bad")
+		end
+	end
+
+	-- before rolling
+	self.phase = "preroll"
+	self.acceptingItems = true
+	self:changed()
+	local flew = false
+	if p.isBot then
+		self.io.pause(700)
+		if self.over then
+			return
+		end
+		flew = Engine.botPreRoll(self, p)
+		self.io.pause(300)
+	else
+		local action = self.io.waitForRoll(p, self)
+		flew = action == "flew"
+	end
+	self.acceptingItems = false
+	if self.over then
+		return
+	end
+	if p.flewThisTurn then
+		flew = true
+		p.flewThisTurn = false
+	end
+	if flew then
+		self:resolveLanding(p)
+		return
+	end
+
+	-- roll
+	self.phase = "moving"
+	self:changed()
+	local face = self:rollDie()
+	self.io.showRoll(p, face)
+	local steps = face
+	local notes = {}
+	if p.bootsMult > 1 then
+		steps *= p.bootsMult
+		table.insert(notes, `👢x{p.bootsMult}`)
+		p.bootsMult = 1
+	end
+	if p.slowed then
+		steps = math.ceil(steps / 2)
+		table.insert(notes, "🐌 halved")
+		p.slowed = false
+	end
+	if self.weather.rain > 0 then
+		steps -= self.data.weather.rainRollPenalty
+		table.insert(notes, "🌧️ -1")
+	end
+	if self.weather.fog > 0 and self:node(p.node).zone == "river" then
+		steps -= self.data.weather.fogRollPenalty
+		table.insert(notes, "🌫️ -1")
+	end
+	steps = math.max(1, steps)
+	self.stepsPlanned = steps
+	self:log(`🎲 {p.name} rolled {face}{if #notes > 0 then ` ({table.concat(notes, ", ")}) → moves {steps}` else ""}.`)
+
+	-- move
+	for _ = 1, steps do
+		local here = self:node(p.node)
+		if #here.next == 0 then
+			break
+		end
+		local nextId = here.next[1]
+		if #here.next > 1 then
+			nextId = self:chooseFork(p, here)
+		end
+		self.io.moveStep(p, here.id, nextId)
+		p.node = nextId
+		if p.shieldSteps > 0 then
+			p.shieldSteps -= 1
+			if p.shieldSteps == 0 then
+				self:log(`👑 {p.name}'s Crown Shield fades.`)
+			end
+		end
+		self:changed()
+		if p.node == self.board.finishId then
+			self:win(p)
+			return
+		end
+	end
+	self:resolveLanding(p)
+end
+
+function Engine:chooseFork(p, here)
+	local fork = find(self.data.board.forks, function(f)
+		return f.id == here.fork
+	end)
+	local choice = if p.isBot then Engine.botChooseFork(self, p, fork) else self.io.chooseFork(p, fork)
+	local nextId = if choice == "shortcut" then here.next[2] else here.next[1]
+	self:log(if choice == "shortcut"
+		then `🪧 {p.name} takes the {fork.name} shortcut!`
+		else `🪧 {p.name} stays on the Main Road.`)
+	return nextId
+end
+
+function Engine:win(p)
+	p.finished = true
+	p.status = nil
+	p.slowed = false
+	p.shieldSteps = 0
+	table.insert(self.places, p)
+	p.place = #self.places
+	if not self.winner then
+		self.winner = p
+	end
+	local words = { "wins", "comes 2nd", "comes 3rd", "comes 4th" }
+	self:log(`🏰 {p.name} reached Rose's Castle and {words[p.place]}!`, "good")
+	if self.io.playerFinished then
+		self.io.playerFinished(p, p.place, self)
+	end
+	local left = {}
+	local peopleLeft, anyPeople = false, false
+	for _, q in self.players do
+		if not q.finished then
+			table.insert(left, q)
+			if not q.isBot then
+				peopleLeft = true
+			end
+		end
+		if not q.isBot then
+			anyPeople = true
+		end
+	end
+	if #left <= 1 or (anyPeople and not peopleLeft) then
+		table.sort(left, function(a, b)
+			return self:progressOf(a) > self:progressOf(b)
+		end)
+		for _, q in left do
+			table.insert(self.places, q)
+			q.place = #self.places
+		end
+		self.over = true
+	end
+	self:changed()
+end
+
+function Engine:standings()
+	local out = table.clone(self.places)
+	local rest = {}
+	for _, q in self.players do
+		if not indexOf(self.places, q) then
+			table.insert(rest, q)
+		end
+	end
+	table.sort(rest, function(a, b)
+		return self:progressOf(a) > self:progressOf(b)
+	end)
+	for _, q in rest do
+		table.insert(out, q)
+	end
+	return out
+end
+
+-- ---------- landing ----------
+function Engine:resolveLanding(p, fromPortal)
+	self.phase = "resolving"
+	local n = self:node(p.node)
+
+	local owner = self.traps[n.id]
+	if owner ~= nil and owner ~= p.idx then
+		self.traps[n.id] = nil
+		self.io.fx("trap", n.id)
+		self.io.onTraps(self)
+		if self:harm(p, `🪤 {p.name} steps on {self.players[owner].name}'s Hidden Trap`, "trap") then
+			p.status = { type = "tripped", turns = self.data.items.trap.skipTurns }
+			self:log(`🪤 {p.name} is tripped by {self.players[owner].name}'s trap and loses a turn!`, "bad")
+		end
+		self:changed()
+	end
+
+	local w = self:wildlifeAt(n.id)
+	if w and not self:isSafe(n.id) then
+		self:meetWildlife(p, w)
+	end
+
+	if n.kind == "chest" then
+		self:openChest(p)
+	elseif n.kind == "item" then
+		self:pickupItem(p, n.item)
+	elseif n.kind == "hazard" then
+		self:fightHazard(p, n.hazard)
+	elseif n.kind == "portal" then
+		if not fromPortal then
+			self:usePortal(p)
+			return
+		end
+	elseif n.kind == "checkpoint" then
+		self:log(`💎 {p.name} rests at Safe Checkpoint {n.label}.`)
+	end
+
+	if not self:isSafe(p.node) then
+		local rival = find(self.players, function(q)
+			return q ~= p and not q.finished and q.node == p.node
+		end)
+		if rival then
+			self:duel(p, rival)
+		end
+	end
+	self:changed()
+end
+
+function Engine:openChest(p)
+	local c = self.data.chest
+	local kind = self:weighted(c.weights)
+	local tier = self:weightedIndex(c.tierWeights)
+	local rank = indexOf(self:ranking(), p)
+	if rank > math.ceil(#self.players / 2) then
+		tier = math.min(5, tier + c.catchUpTierBonus)
+	end
+	p.stats.chests += 1
+	self.io.fx("chest", p.node)
+	if kind == "sword" then
+		local n = if tier >= 5 then 3 elseif tier >= 3 then 2 else 1
+		self:giveSwords(p, n, "a Mystery Chest")
+	else
+		self:giveItem(p, self:makeItem(kind, tier), "a Mystery Chest")
+	end
+	self.io.pause(500)
+end
+
+function Engine:pickupItem(p, kind)
+	self.io.fx("chest", p.node)
+	if kind == "sword" then
+		self:giveSwords(p, 1, "the road")
+	else
+		self:giveItem(p, self:makeItem(kind, self:weightedIndex(self.data.chest.tierWeights)), "the road")
+	end
+	self.io.pause(400)
+end
+
+function Engine:makeItem(kind, tier)
+	local def = self.data.items[kind]
+	local item = { type = kind, tier = if def.tiers then tier else 1 }
+	if kind == "potion" then
+		local kinds = def.kinds
+		item.kind = kinds[1 + math.floor(self.rng() * #kinds)]
+	end
+	return item
+end
+
+function Engine:itemName(it)
+	if it.type == "potion" then
+		local pk = self.data.potionKinds[it.kind]
+		return `{pk.emoji} {pk.name} {roman(it.tier)}`
+	end
+	local def = self.data.items[it.type]
+	return `{def.emoji} {def.name}{if def.tiers then " " .. roman(it.tier) else ""}`
+end
+
+function Engine:giveSwords(p, n, from)
+	local max = self.data.items.sword.stackMax
+	local got = math.min(n, max - p.swords)
+	p.swords += got
+	if got > 0 then
+		self:log(`🗡️ {p.name} found {got} sword{if got > 1 then "s" else ""} on {from}.`, "good")
+	else
+		self:log(`🗡️ {p.name}'s sword belt is full.`)
+	end
+	self:changed()
+end
+
+function Engine:giveItem(p, item, from)
+	if #p.items >= self.data.inventoryMax then
+		self:log(`🎒 {p.name}'s bag is full, the {self:itemName(item)} rolls away.`)
+		return
+	end
+	table.insert(p.items, item)
+	self:log(`✨ {p.name} found {self:itemName(item)} in {from}.`, "good")
+	self:changed()
+end
+
+function Engine:fightHazard(p, key)
+	local h = self.data.hazards[key]
+	self.io.fx("hazard", p.node)
+	self.io.pause(900)
+	if p.swords >= h.swords then
+		p.swords -= h.swords
+		p.stats.animals += 1
+		self:log(`⚔️ {p.name} beats the {h.emoji} {h.name} with {h.swords} sword{if h.swords > 1 then "s" else ""}!`, "good")
+		self.io.fx("win", p.node)
+		self.io.pause(600)
+		return
+	end
+	self:log(`{h.emoji} The {h.name} needs {h.swords} swords, {p.name} has {p.swords}.`, "bad")
+	if self:harm(p, `{h.emoji} The {h.name} attacks {p.name}`, "hazard") then
+		self:sendBack(p, `{h.emoji} The {h.name} chases {p.name}`)
+	end
+end
+
+function Engine:meetWildlife(p, w)
+	self.io.fx("wildlife", p.node, w.id)
+	self.io.pause(700)
+	local need = w.swords
+	local _, potionIdx = find(p.items, function(it)
+		return it.type == "potion"
+	end)
+	local choice
+	if p.swords >= need then
+		choice = "fight"
+	elseif potionIdx then
+		choice = "potion"
+	else
+		choice = "none"
+	end
+	if choice == "fight" and potionIdx and not p.isBot then
+		choice = self.io.choose(p, `{w.emoji} {w.name}!`, `{p.name} meets the {w.name}.`, {
+			{ id = "fight", label = `⚔️ Fight ({need} swords)` },
+			{ id = "potion", label = "🧪 Throw a potion and slip past" },
+		})
+	end
+	if choice == "fight" then
+		p.swords -= need
+		w.clearedUntil = self.round + self.data.wildlifeRules.respawnRounds + 1
+		p.stats.animals += 1
+		self:log(`⚔️ {p.name} drives off the {w.emoji} {w.name}!`, "good")
+		self.io.fx("win", p.node)
+	elseif choice == "potion" then
+		local it = table.remove(p.items, potionIdx)
+		self:log(`🧪 {p.name} throws {self:itemName(it)} and slips past the {w.emoji} {w.name}.`)
+	elseif self:harm(p, `{w.emoji} The {w.name} snaps at {p.name}`, "slow") then
+		p.slowed = true
+		self:log(`🐌 The {w.name} slows {p.name} for the next turn.`, "bad")
+	end
+	self.io.onWildlife(self)
+	self:changed()
+	self.io.pause(500)
+end
+
+function Engine:usePortal(p)
+	local cfg = self.data.portal
+	local forward = self.rng() < cfg.forwardChance
+	local dist = self:randInt(cfg.minSteps, cfg.maxSteps)
+	local id = p.node
+	for _ = 1, dist do
+		local n = self:node(id)
+		local nxt = if forward then n.next[1] else n.prev
+		if not nxt then
+			break
+		end
+		id = nxt
+		if forward and id == self.board.finishId then
+			break
+		end
+	end
+	if forward and id == self.board.finishId then
+		id = self:node(id).prev -- portals never win the game
+	end
+	self.io.fx("portal", p.node)
+	self:log(`🌀 The portal flings {p.name} {dist} tiles {if forward then "forward" else "back"}!`, if forward then "good" else "bad")
+	self.io.teleport(p, id, "portal")
+	p.node = id
+	self:changed()
+	self:resolveLanding(p, true)
+end
+
+function Engine:sendBack(p, why)
+	local to = self:lastSafe(p.node)
+	local where = if self:node(to).kind == "start" then "the start" else `checkpoint {self:node(to).label}`
+	self:log(`↩️ {why} back to {where}.`, "bad")
+	self.io.teleport(p, to, "knockback")
+	p.node = to
+	self:changed()
+end
+
+function Engine:duel(attacker, defender)
+	local function strength(q)
+		local s = q.swords
+		for _, it in q.items do
+			if it.type == "potion" then
+				s += it.tier
+			end
+		end
+		return s
+	end
+	local a, d = strength(attacker), strength(defender)
+	if a == 0 and d == 0 then
+		self:log(`🤝 {attacker.name} and {defender.name} have no swords or potions, so they just share the tile.`)
+		return
+	end
+	self.io.fx("duel", attacker.node)
+	self:log(`⚡ Wizard Duel! {attacker.name} ({a}) vs {defender.name} ({d}).`)
+	self.io.duel(attacker, defender, a, d)
+	local tries = 0
+	while a == d and tries < 10 do
+		tries += 1
+		local ra, rd = self:rollDie(), self:rollDie()
+		self:log(`🎲 Tie-break: {attacker.name} {ra}, {defender.name} {rd}.`)
+		a += ra
+		d += rd
+	end
+	local winner = if a >= d then attacker else defender
+	local loser = if winner == attacker then defender else attacker
+	attacker.swords = 0
+	defender.swords = 0
+	for _, q in { attacker, defender } do
+		if q.status and q.status.type == "asleep" then
+			q.status = nil
+		end
+	end
+	winner.stats.duelsWon += 1
+	self:log(`🏆 {winner.name} wins the duel! Both spent all their swords.`, "good")
+	if self:harm(loser, `⚡ {winner.name} blasts {loser.name}`, "duel") then
+		self:sendBack(loser, `⚡ {loser.name} is blasted`)
+	end
+	self:changed()
+end
+
+-- Returns true if the bad thing happens, false if a Crown Shield blocks it.
+function Engine:harm(p, why, kind)
+	if p.shieldSteps > 0 then
+		p.shieldSteps = 0
+		local short = string.gsub(why, "^%S+%s", "")
+		self:log(`👑 {p.name}'s Crown Shield blocks it! ({short})`, "good")
+		self.io.fx("shield", p.node)
+		self:changed()
+		return false
+	end
+	local _, sIdx = find(p.items, function(i)
+		return i.type == "shield"
+	end)
+	if sIdx and self:canAct(p) then
+		local yes
+		if p.isBot then
+			yes = Engine.botWantsShield(self, p, kind)
+		else
+			yes = self.io.choose(p, "👑 Raise your Crown Shield?", `{why}!`, {
+				{ id = "yes", label = "👑 Use Crown Shield" },
+				{ id = "no", label = "Take it" },
+			}) == "yes"
+		end
+		if yes then
+			table.remove(p.items, sIdx)
+			self.io.fx("cast", p.node, p.idx)
+			self:log(`👑 {p.name} raises a Crown Shield just in time!`, "good")
+			self.io.fx("shield", p.node)
+			self:changed()
+			return false
+		end
+	end
+	self.io.fx("hit", p.node, p.idx)
+	return true
+end
+
+function Engine:canAct(p)
+	return not (p.status and (p.status.type == "asleep" or p.status.type == "sneezing"))
+end
+
+-- ---------- using items ----------
+function Engine:checkItem(p, k)
+	local it = p.items[k]
+	if not it then
+		return { ok = false, reason = "No item." }
+	end
+	if self.over then
+		return { ok = false, reason = "Game over." }
+	end
+	if p.finished then
+		return { ok = false, reason = `{p.name} has already reached the castle.` }
+	end
+	if not self:canAct(p) then
+		return { ok = false, reason = `{p.name} is {p.status.type} and can't use items.` }
+	end
+	if self.busy then
+		return { ok = false, reason = "Wait a moment." }
+	end
+	local def = self.data.items[it.type]
+	local myTurn = self:current() == p and self.phase == "preroll" and self.acceptingItems
+	if PRE_ROLL_ONLY[it.type] then
+		if not myTurn then
+			return { ok = false, reason = `{def.name} can only be used on your turn, before rolling.` }
+		end
+		if p.preRollUsed then
+			return { ok = false, reason = "You already used your one before-roll item this turn." }
+		end
+	elseif not self.acceptingItems then
+		return { ok = false, reason = "Wait until someone is about to roll." }
+	end
+	if it.type == "potion" or it.type == "cane" then
+		local targets = self:rivalsInRange(p, def.range)
+		if #targets == 0 then
+			return { ok = false, reason = `No rival within {def.range} tiles (rivals on Safe Checkpoints can't be targeted).` }
+		end
+		return { ok = true, targets = targets }
+	end
+	if it.type == "trap" then
+		if self:isSafe(p.node) then
+			return { ok = false, reason = "Traps can't go on safe tiles." }
+		end
+		if self.traps[p.node] then
+			return { ok = false, reason = "There is already a trap here." }
+		end
+	end
+	if it.type == "wings" and not self:wingsTarget(p, it.tier) then
+		return { ok = false, reason = "No checkpoint ahead to fly to." }
+	end
+	if it.type == "shield" and p.shieldSteps > 0 then
+		return { ok = true, note = "Refreshes your shield to 10 steps." }
+	end
+	return { ok = true }
+end
+
+function Engine:wingsTarget(p, tier)
+	local id, found, target = p.node, 0, nil
+	for _ = 1, 200 do
+		local n = self:node(id)
+		if #n.next == 0 then
+			break
+		end
+		id = n.next[1]
+		if self:node(id).kind == "checkpoint" then
+			found += 1
+			target = id
+			if found == tier then
+				break
+			end
+		end
+	end
+	return target
+end
+
+function Engine:useItem(p, k, target)
+	local chk = self:checkItem(p, k)
+	if not chk.ok then
+		return chk
+	end
+	local it = p.items[k]
+	local def = self.data.items[it.type]
+	if chk.targets and (not target or not indexOf(chk.targets, target)) then
+		return { ok = false, reason = "Pick a rival in range." }
+	end
+	self.busy = true
+	table.remove(p.items, k)
+	self.io.fx("cast", p.node, p.idx)
+	if PRE_ROLL_ONLY[it.type] then
+		p.preRollUsed = true
+	end
+	local ok, err = pcall(function()
+		if it.type == "potion" then
+			local pk = self.data.potionKinds[it.kind]
+			self.io.fx("potion", target.node, it.kind)
+			self:log(`🧪 {p.name} throws {self:itemName(it)} at {target.name}!`)
+			if self:harm(target, `{pk.emoji} {p.name} throws a {pk.name} at {target.name}`, "potion") then
+				local turns = math.max(it.tier, if target.status then target.status.turns else 0)
+				target.status = { type = pk.status, turns = turns }
+				self:log(`{pk.emoji} {target.name} is {pk.status} for {turns} turn{if turns > 1 then "s" else ""}.`, "bad")
+				self:changed()
+				self.io.spotlight(p, target, {
+					item = "potion",
+					kind = it.kind,
+					text = `{pk.emoji} {target.name}: {STATUS_WORD[pk.status] or pk.status} for {turns} turn{if turns > 1 then "s" else ""}`,
+				})
+			else
+				self.io.spotlight(p, target, { item = "potion", kind = it.kind, blocked = true, text = "👑 Blocked by the Crown Shield!" })
+			end
+		elseif it.type == "cane" then
+			local dist = def.knockback[it.tier]
+			self:log(`🦯 {p.name} swings {self:itemName(it)} at {target.name}!`)
+			local hit = self:harm(target, `🦯 {p.name} swings a Cane at {target.name}`, "cane")
+			if not hit then
+				self.io.spotlight(p, target, { item = "cane", blocked = true, text = "👑 Blocked by the Crown Shield!" })
+			else
+				local id = target.node
+				local i = 0
+				while i < dist and self:node(id).prev do
+					id = self:node(id).prev
+					i += 1
+				end
+				if target.status and target.status.type == "asleep" then
+					target.status = nil
+				end
+				self:log(`💫 {target.name} is knocked back {dist} tiles.`, "bad")
+				self.io.spotlight(p, target, { item = "cane", text = `💫 BONK! {target.name} flies back {dist} tiles` })
+				self.io.teleport(target, id, "knockback")
+				target.node = id
+			end
+		elseif it.type == "wings" then
+			local to = self:wingsTarget(p, it.tier)
+			self:log(`🪽 {p.name} spreads {self:itemName(it)} and flies to checkpoint {self:node(to).label}!`, "good")
+			self.io.teleport(p, to, "fly")
+			p.node = to
+			p.flewThisTurn = true
+			self.io.endPreRoll(p, "flew")
+		elseif it.type == "boots" then
+			p.bootsMult = def.multiplier[it.tier]
+			self:log(`👢 {p.name} laces up Magic Boots: next roll x{p.bootsMult}!`, "good")
+		elseif it.type == "shield" then
+			p.shieldSteps = def.steps
+			self:log(`👑 {p.name} raises a Crown Shield for {def.steps} steps.`, "good")
+			self.io.fx("shield", p.node)
+		elseif it.type == "trap" then
+			self.traps[p.node] = p.idx
+			self:log(`🪤 {p.name} hides a trap on tile {self:node(p.node).label}.`)
+			self.io.onTraps(self)
+		end
+	end)
+	self.busy = false
+	if not ok then
+		error(err)
+	end
+	self:changed()
+	return { ok = true }
+end
+
+-- ---------- end of round ----------
+function Engine:endRound()
+	self.round += 1
+	for _, w in self.wildlife do
+		if w.clearedUntil > self.round then
+			continue
+		end
+		if w.clearedUntil == self.round then
+			w.i = 1
+			w.dir = 1
+			self:log(`{w.emoji} A {w.name} is back on patrol.`)
+			continue
+		end
+		local ni = w.i + w.dir
+		if ni < 1 or ni > #w.patrol then
+			w.dir = -w.dir
+			ni = w.i + w.dir
+		end
+		w.i = ni
+	end
+	self.io.onWildlife(self)
+	for _, w in self.wildlife do
+		if w.clearedUntil > self.round then
+			continue
+		end
+		local id = w.patrol[w.i]
+		if self:isSafe(id) then
+			continue
+		end
+		for _, p in self.players do
+			if p.node == id and not p.slowed and self:harm(p, `{w.emoji} The {w.name} wanders into {p.name}`, "slow") then
+				p.slowed = true
+				self:log(`🐌 The {w.name} bumps into {p.name}: slowed next turn.`, "bad")
+			end
+		end
+	end
+	local W = self.data.weather
+	if self.weather.rain > 0 then
+		self.weather.rain -= 1
+		if self.weather.rain == 0 then
+			self:log("☀️ The rainstorm passes.")
+		end
+	elseif self.rng() < W.rainChancePerRound then
+		self.weather.rain = self:randInt(W.rainRounds[1], W.rainRounds[2])
+		self:log(`🌧️ A rainstorm rolls in! Rolls are -1 for {self.weather.rain} rounds.`, "bad")
+		self.io.announce("🌧️ Rainstorm!")
+	end
+	if self.weather.fog > 0 then
+		self.weather.fog -= 1
+		if self.weather.fog == 0 then
+			self:log("🌤️ The river fog lifts.")
+		end
+	elseif self.rng() < W.fogChancePerRound then
+		self.weather.fog = self:randInt(W.fogRounds[1], W.fogRounds[2])
+		self:log(`🌫️ Fog settles on the rivers: -1 on river tiles for {self.weather.fog} rounds.`)
+	end
+	self.io.onWeather(self)
+	self:changed()
+end
+
+-- ---------- random helpers ----------
+local CHEST_ORDER = { "sword", "potion", "wings", "cane", "boots", "shield", "trap" }
+
+function Engine:weighted(obj)
+	local total = 0
+	for _, k in CHEST_ORDER do
+		total += obj[k] or 0
+	end
+	local r = self.rng() * total
+	for _, k in CHEST_ORDER do
+		r -= obj[k] or 0
+		if r < 0 then
+			return k
+		end
+	end
+	return CHEST_ORDER[#CHEST_ORDER]
+end
+
+-- 1-based tier
+function Engine:weightedIndex(arr)
+	local total = 0
+	for _, w in arr do
+		total += w
+	end
+	local r = self.rng() * total
+	for i, w in arr do
+		r -= w
+		if r < 0 then
+			return i
+		end
+	end
+	return #arr
+end
+
+-- ---------- snapshot for clients ----------
+function Engine:snapshot()
+	local players = {}
+	for _, p in self.players do
+		table.insert(players, {
+			idx = p.idx,
+			name = p.name,
+			color = p.color,
+			isBot = p.isBot,
+			userId = p.userId,
+			character = p.character,
+			node = p.node,
+			swords = p.swords,
+			items = p.items,
+			status = p.status,
+			shieldSteps = p.shieldSteps,
+			bootsMult = p.bootsMult,
+			slowed = p.slowed,
+			preRollUsed = p.preRollUsed,
+			finished = p.finished,
+			place = p.place,
+			stats = p.stats,
+		})
+	end
+	local traps = {}
+	for id, owner in self.traps do
+		table.insert(traps, { id, owner })
+	end
+	local wildlife = {}
+	for _, w in self.wildlife do
+		table.insert(wildlife, { id = w.id, kind = w.kind, node = w.patrol[w.i], away = w.clearedUntil > self.round })
+	end
+	local places = {}
+	for _, p in self.places do
+		table.insert(places, p.idx)
+	end
+	return {
+		players = players,
+		turn = self.turn,
+		round = self.round,
+		phase = self.phase,
+		acceptingItems = self.acceptingItems,
+		busy = self.busy,
+		traps = traps,
+		wildlife = wildlife,
+		weather = table.clone(self.weather),
+		winner = if self.winner then self.winner.idx else nil,
+		places = places,
+		over = self.over,
+		stepsPlanned = self.stepsPlanned,
+	}
+end
+
+-- ---------- bots (web/src/bot.js) ----------
+function Engine.botPreRoll(game, p)
+	for _, kind in { "potion", "cane" } do
+		local best, bestK = nil, nil
+		for k, it in p.items do
+			if it.type == kind and (not best or it.tier > best.tier) then
+				best, bestK = it, k
+			end
+		end
+		if not bestK then
+			continue
+		end
+		local chk = game:checkItem(p, bestK)
+		if not chk.ok then
+			continue
+		end
+		local me = game:progressOf(p)
+		local targets = {}
+		for _, q in chk.targets do
+			if game:progressOf(q) >= me - 1 and not q.status then
+				table.insert(targets, q)
+			end
+		end
+		table.sort(targets, function(a, b)
+			return game:progressOf(a) > game:progressOf(b)
+		end)
+		if #targets > 0 and game.rng() < 0.8 then
+			game:useItem(p, bestK, targets[1])
+			game.io.pause(500)
+		end
+	end
+
+	local function findType(kind)
+		local _, k = find(p.items, function(it)
+			return it.type == kind
+		end)
+		return k
+	end
+	local w = findType("wings")
+	if w and game:checkItem(p, w).ok then
+		local target = game:wingsTarget(p, p.items[w].tier)
+		local gain = game:node(target).progress - game:progressOf(p)
+		if gain >= 8 then
+			game:useItem(p, w)
+			return true
+		end
+	end
+	local b = findType("boots")
+	if b and game:checkItem(p, b).ok then
+		game:useItem(p, b)
+		return false
+	end
+	local t = findType("trap")
+	if t and game:checkItem(p, t).ok then
+		local me = game:progressOf(p)
+		local chaser = find(game.players, function(q)
+			local gap = me - game:progressOf(q)
+			return q ~= p and gap > 0 and gap <= 6
+		end)
+		if chaser then
+			game:useItem(p, t)
+		end
+	end
+	return false
+end
+
+function Engine.botChooseFork(game, p, fork)
+	local worst = 0
+	for _, t in fork.tiles do
+		if t.kind == "hazard" then
+			worst = math.max(worst, game.data.hazards[t.hazard].swords)
+		end
+	end
+	if p.swords >= worst or p.shieldSteps > 0 then
+		return "shortcut"
+	end
+	return if game.rng() < 0.3 then "shortcut" else "main"
+end
+
+function Engine.botWantsShield()
+	return true
+end
+
+return Engine
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">Layout</string>
+          <string name="Source"><![CDATA[--!strict
+-- Board layout: turns the shared game data into tile positions.
+-- Mirror of web/src/layout.js, so both games put every tile in the same place.
+
+export type Node = {
+	id: string,
+	label: string,
+	branch: string,
+	index: number,
+	progress: number,
+	kind: string,
+	item: string?,
+	hazard: string?,
+	zone: string?,
+	fork: string?,
+	x: number,
+	z: number,
+	heading: number,
+	next: { string },
+	prev: string?,
+}
+
+export type Board = {
+	nodes: { Node },
+	byId: { [string]: Node },
+	finishId: string,
+	startId: string,
+}
+
+local Layout = {}
+
+local function copyInfo(n: any, info: any)
+	for k, v in info do
+		n[k] = v
+	end
+end
+
+function Layout.build(data: any): Board
+	local L = data.layout
+	local step = L.tileSpacing
+	local nodes: { Node } = {}
+	local byId: { [string]: Node } = {}
+
+	local x, z = L.start[1], L.start[2]
+	local heading = math.rad(L.startHeading)
+	local mainPos = { { x, z, heading } }
+	for _, seg in L.segments do
+		local count, turnDeg = seg[1], seg[2]
+		local dTurn = math.rad(turnDeg) / count
+		for _ = 1, count do
+			heading += dTurn / 2
+			x += math.cos(heading) * step
+			z += math.sin(heading) * step
+			heading += dTurn / 2
+			table.insert(mainPos, { x, z, heading })
+		end
+	end
+	local last = data.board.mainLength
+	assert(#mainPos == last + 1, `layout makes {#mainPos - 1} steps, need {last}`)
+
+	local tileInfo = data.board.tiles
+	for i = 0, last do
+		local info = tileInfo[tostring(i)] or {}
+		local kind = info.kind or "plain"
+		if i == 0 then
+			kind = "start"
+		end
+		if i == last then
+			kind = "finish"
+		end
+		local p = mainPos[i + 1]
+		local n: any = {
+			id = tostring(i),
+			label = tostring(i),
+			branch = "main",
+			index = i,
+			progress = i,
+		}
+		copyInfo(n, info)
+		n.kind = kind
+		n.x, n.z, n.heading = p[1], p[2], p[3]
+		n.next = {}
+		n.prev = if i > 0 then tostring(i - 1) else nil
+		table.insert(nodes, n)
+		byId[n.id] = n
+	end
+	for i = 0, last - 1 do
+		table.insert(byId[tostring(i)].next, tostring(i + 1))
+	end
+
+	for _, f in data.board.forks do
+		local a = byId[tostring(f.from)]
+		local b = byId[tostring(f.to)]
+		a.kind = "fork"
+		a.fork = f.id
+		local count = #f.tiles
+		local dx, dz = b.x - a.x, b.z - a.z
+		local len = math.sqrt(dx * dx + dz * dz)
+		local nx, nz = -dz / len, dx / len
+		local prevId = a.id
+		for k = 1, count do
+			local t = k / (count + 1)
+			local bow = math.sin(t * math.pi) * (f.bow or 0)
+			local info = f.tiles[k] or {}
+			local id = f.id .. tostring(k)
+			local n: any = {
+				id = id,
+				label = id,
+				branch = f.id,
+				index = k,
+				progress = f.from + (f.to - f.from) * k / (count + 1),
+			}
+			copyInfo(n, info)
+			n.kind = info.kind or "plain"
+			n.x = a.x + dx * t + nx * bow
+			n.z = a.z + dz * t + nz * bow
+			n.heading = math.atan2(dz, dx)
+			n.next = {}
+			n.prev = prevId
+			table.insert(nodes, n)
+			byId[id] = n
+			table.insert(byId[prevId].next, id)
+			prevId = id
+		end
+		table.insert(byId[prevId].next, b.id)
+	end
+
+	return { nodes = nodes, byId = byId, finishId = tostring(last), startId = "0" }
+end
+
+return Layout
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Models</string>
+          <string name="Source"><![CDATA[--!nonstrict
+-- Hand-built models for Rose's Magic World: the four wizards, their little familiars,
+-- the hazard animals and the dragon. Everything is made of Parts (no asset uploads),
+-- with a tiny rig: named joints that can be turned each frame.
+-- These are built on each player's screen, so animation is smooth and costs no network.
+
+local Models = {}
+
+----------------------------------------------------------------------
+-- Rig
+----------------------------------------------------------------------
+local Rig = {}
+Rig.__index = Rig
+Models.Rig = Rig
+
+function Rig.new(name: string, parent: Instance?)
+	local self = setmetatable({}, Rig)
+	self.model = Instance.new("Model")
+	self.model.Name = name
+	self.joints = { root = { pivot = CFrame.identity, parent = nil, anim = CFrame.identity } }
+	self.order = { "root" }
+	self.parts = {}
+	self.offsets = {}
+	self.jointOf = {}
+	self.cf = CFrame.identity
+	self.scale = 1
+	if parent then
+		self.model.Parent = parent
+	end
+	return self
+end
+
+function Rig:joint(name: string, parentName: string, pivot: CFrame)
+	self.joints[name] = { pivot = pivot, parent = parentName, anim = CFrame.identity }
+	table.insert(self.order, name)
+	return name
+end
+
+function Rig:set(name: string, anim: CFrame)
+	self.joints[name].anim = anim
+end
+
+-- shape: "Block" | "Ball" | "Cylinder" (cylinders are made upright here) | "Wedge"
+function Rig:part(jointName: string, shape: string, size: Vector3, color: Color3, offset: CFrame, props: any?)
+	local p: BasePart
+	if shape == "Wedge" then
+		p = Instance.new("WedgePart")
+	elseif shape == "CornerWedge" then
+		p = Instance.new("CornerWedgePart")
+	else
+		p = Instance.new("Part")
+		p.Shape = Enum.PartType[shape]
+	end
+	if shape == "Cylinder" then
+		-- Roblox cylinders run along X; make ours stand up along Y.
+		p.Size = Vector3.new(size.Y, size.X, size.Z)
+		offset = offset * CFrame.Angles(0, 0, math.pi / 2)
+	else
+		p.Size = size
+	end
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if props then
+		for k, v in props do
+			(p :: any)[k] = v
+		end
+	end
+	p.Parent = self.model
+	table.insert(self.parts, p)
+	self.offsets[p] = offset
+	self.jointOf[p] = jointName
+	return p
+end
+
+-- A tapered column (cone-like) made of stacked cylinders.
+function Rig:cone(jointName: string, base: CFrame, r0: number, r1: number, height: number, color: Color3, segs: number?, bend: number?, props: any?)
+	local n = segs or 5
+	local h = height / n
+	local out = {}
+	for i = 0, n - 1 do
+		local t = (i + 0.5) / n
+		local r = r0 + (r1 - r0) * t
+		local lean = (bend or 0) * t * t
+		local cf = base * CFrame.new(lean, h * (i + 0.5), 0) * CFrame.Angles(0, 0, -(bend or 0) * t * 0.6)
+		table.insert(out, self:part(jointName, "Cylinder", Vector3.new(r * 2, h * 1.08, r * 2), color, cf, props))
+	end
+	return out
+end
+
+function Rig:jointWorld(name: string, cache)
+	local c = cache[name]
+	if c then
+		return c
+	end
+	local j = self.joints[name]
+	local cf
+	if j.parent then
+		cf = self:jointWorld(j.parent, cache) * j.pivot * j.anim
+	else
+		cf = self.cf * j.anim
+	end
+	cache[name] = cf
+	return cf
+end
+
+function Rig:update(rootCF: CFrame?)
+	if rootCF then
+		self.cf = rootCF
+	end
+	local cache = {}
+	local cfs = table.create(#self.parts)
+	local s = self.scale
+	for i, p in self.parts do
+		local o = self.offsets[p]
+		if s ~= 1 then
+			o = o + o.Position * (s - 1)
+		end
+		cfs[i] = self:jointWorld(self.jointOf[p], cache) * o
+	end
+	workspace:BulkMoveTo(self.parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+function Rig:setTransparency(t: number)
+	for _, p in self.parts do
+		if not p:GetAttribute("keepT") then
+			p.Transparency = t
+		end
+	end
+end
+
+function Rig:destroy()
+	self.model:Destroy()
+end
+
+local function C(hex: string)
+	return Color3.fromHex(hex)
+end
+local V = Vector3.new
+local CF = CFrame.new
+local ANG = CFrame.Angles
+
+local NEON = { Material = Enum.Material.Neon }
+local GLOW = function(c: Color3)
+	return { Material = Enum.Material.Neon, Color = c }
+end
+
+----------------------------------------------------------------------
+-- Wizard (about 7 studs tall)
+----------------------------------------------------------------------
+function Models.wizard(ch, parent: Instance?)
+	local rig = Rig.new(ch.short, parent)
+	local robe, trim, skin, hair = ch.robe, ch.trim, ch.skin, ch.hair
+	local robeDark = robe:Lerp(Color3.new(0, 0, 0), 0.35)
+	local fabric = { Material = Enum.Material.Fabric }
+
+	rig:joint("body", "root", CFrame.identity)
+	-- boots
+	for _, s in { -1, 1 } do
+		rig:part("body", "Ball", V(0.7, 0.5, 1.0), C("#3a2616"), CF(0.4 * s, 0.25, 0.15), { Material = Enum.Material.Leather })
+	end
+	-- robe: tapered skirt with a darker hem
+	rig:cone("body", CF(0, 0.2, 0), 1.35, 0.85, 3.0, robe, 5, 0, fabric)
+	rig:part("body", "Cylinder", V(2.8, 0.22, 2.8), robeDark, CF(0, 0.3, 0), fabric)
+	rig:part("body", "Cylinder", V(1.9, 0.25, 1.9), trim, CF(0, 2.35, 0), { Material = Enum.Material.Metal }) -- belt
+	rig:part("body", "Block", V(0.4, 0.4, 0.15), trim, CF(0, 2.35, -0.95), NEON) -- buckle gem
+
+	rig:joint("chest", "body", CF(0, 3.1, 0))
+	rig:part("chest", "Cylinder", V(1.6, 1.3, 1.5), robe, CF(0, 0.2, 0), fabric)
+	rig:part("chest", "Ball", V(1.9, 0.6, 1.7), robeDark, CF(0, 0.85, 0), fabric) -- shoulders
+	rig:part("chest", "Wedge", V(0.9, 0.9, 0.3), trim, CF(0, 0.45, -0.72) * ANG(0, math.pi, 0), fabric) -- collar
+
+	-- cloak behind
+	rig:part("chest", "Block", V(1.8, 3.6, 0.15), robeDark, CF(0, -0.9, 0.85) * ANG(-0.12, 0, 0), fabric)
+
+	-- head
+	rig:joint("head", "chest", CF(0, 1.55, 0))
+	rig:part("head", "Ball", V(1.35, 1.45, 1.35), skin, CF(0, 0.15, 0))
+	for _, s in { -1, 1 } do
+		rig:part("head", "Ball", V(0.22, 0.28, 0.12), C("#1b1b22"), CF(0.27 * s, 0.25, -0.62))
+		rig:part("head", "Ball", V(0.08, 0.08, 0.05), C("#ffffff"), CF(0.24 * s, 0.31, -0.67))
+		rig:part("head", "Ball", V(0.25, 0.15, 0.08), skin:Lerp(C("#ff6b6b"), 0.35), CF(0.42 * s, 0.0, -0.55)) -- cheeks
+	end
+	rig:part("head", "Ball", V(0.26, 0.3, 0.35), skin:Lerp(C("#000000"), 0.08), CF(0, 0.08, -0.72)) -- nose
+	rig:part("head", "Block", V(0.35, 0.06, 0.05), C("#6b2b2b"), CF(0, -0.25, -0.64)) -- smile
+	-- hair
+	rig:part("head", "Ball", V(1.5, 1.2, 1.45), hair, CF(0, 0.4, 0.15))
+	if ch.key == "rose" then
+		rig:part("head", "Ball", V(0.7, 1.6, 0.6), hair, CF(-0.65, -0.35, 0.25))
+		rig:part("head", "Ball", V(0.7, 1.6, 0.6), hair, CF(0.65, -0.35, 0.25))
+	elseif ch.key == "violet" then
+		rig:part("head", "Ball", V(1.1, 1.3, 0.7), hair, CF(0, -0.55, -0.45)) -- beard
+		rig:part("head", "Ball", V(0.5, 0.15, 0.2), hair, CF(0, -0.05, -0.68)) -- moustache
+	elseif ch.key == "sunny" then
+		-- golden sun mask over the eyes
+		rig:part("head", "Cylinder", V(1.25, 0.12, 0.45), C("#ffcf3a"), CF(0, 0.27, -0.55) * ANG(math.pi / 2, 0, 0), { Material = Enum.Material.Metal })
+		for k = 0, 7 do
+			local a = k / 8 * math.pi * 2
+			rig:part("head", "Block", V(0.12, 0.35, 0.08), C("#ffcf3a"), CF(math.cos(a) * 0.75, 0.27 + math.sin(a) * 0.55, -0.52) * ANG(0, 0, a - math.pi / 2), { Material = Enum.Material.Metal })
+		end
+	elseif ch.key == "teal" then
+		rig:part("head", "Block", V(0.25, 0.7, 0.25), hair, CF(0.2, 0.95, -0.2) * ANG(0.3, 0, 0.4)) -- spiky tuft
+		rig:part("head", "Block", V(0.25, 0.6, 0.25), hair, CF(-0.25, 0.95, -0.1) * ANG(0.2, 0, -0.5))
+	end
+
+	-- hat
+	rig:joint("hat", "head", CF(0, 0.85, 0.05))
+	local brim = if ch.hat == "wide" then 3.3 else 2.6
+	rig:part("hat", "Cylinder", V(brim, 0.14, brim), robeDark, CF(0, 0, 0), fabric)
+	local tall = if ch.hat == "tall" then 2.9 else 2.3
+	local bend = if ch.hat == "crooked" then 0.9 elseif ch.hat == "wide" then 0.35 else 0.15
+	rig:cone("hat", CF(0, 0.05, 0), 0.82, 0.12, tall, robe, 7, bend, fabric)
+	rig:part("hat", "Cylinder", V(1.72, 0.28, 1.72), trim, CF(0, 0.22, 0), fabric) -- band
+	rig:part("hat", "Ball", V(0.32, 0.32, 0.32), trim, CF(bend, tall + 0.05, 0), NEON) -- star on the tip
+	rig:part("hat", "Block", V(0.35, 0.35, 0.1), trim, CF(0, 0.22, -0.86) * ANG(0, 0, math.pi / 4), NEON) -- band gem
+
+	-- arms
+	for _, s in { -1, 1 } do
+		local jn = if s < 0 then "armL" else "armR"
+		rig:joint(jn, "chest", CF(0.95 * s, 0.75, 0))
+		rig:cone(jn, CF(0, 0, 0) * ANG(math.pi, 0, 0), 0.32, 0.45, 1.6, robe, 3, 0, fabric)
+		rig:part(jn, "Ball", V(0.45, 0.45, 0.45), skin, CF(0, -1.75, 0))
+	end
+	rig:set("armL", ANG(0, 0, -0.25))
+	rig:set("armR", ANG(-0.25, 0, 0.25))
+	-- staff in the right hand
+	rig:part("armR", "Cylinder", V(0.22, 5.2, 0.22), C("#5a3a22"), CF(0, -1.3, -0.15) * ANG(0, 0, 0), { Material = Enum.Material.Wood })
+	rig:part("armR", "Ball", V(0.65, 0.65, 0.65), trim, CF(0, 1.4, -0.15), NEON)
+	rig:part("armR", "Cylinder", V(0.75, 0.15, 0.75), C("#8a6a3a"), CF(0, 1.05, -0.15), { Material = Enum.Material.Metal })
+
+	-- familiar that circles the wizard
+	rig:joint("fam", "root", CF(0, 5.2, 0))
+	Models.familiar(rig, "fam", ch)
+
+	local light = Instance.new("PointLight")
+	light.Color = trim
+	light.Range = 8
+	light.Brightness = 0.6
+	light.Parent = rig.parts[#rig.parts]
+
+	rig.pose = "idle"
+	rig.poseT = 0
+	rig.character = ch
+	return rig
+end
+
+-- Four little magical pets, one per character.
+function Models.familiar(rig, j: string, ch)
+	local kind = ch.familiar
+	if kind == "ember" then
+		rig:part(j, "Ball", V(0.7, 0.9, 0.7), C("#ff8a2a"), CF(0, 0, 0), NEON)
+		rig:part(j, "Ball", V(0.4, 0.6, 0.4), C("#ffe08a"), CF(0, 0.35, 0), NEON)
+		local f = Instance.new("Fire")
+		f.Size = 2
+		f.Heat = 4
+		f.Color = C("#ff7a1a")
+		f.SecondaryColor = C("#ffd36b")
+		f.Parent = rig.parts[#rig.parts]
+	elseif kind == "wisp" then
+		rig:part(j, "Ball", V(1.0, 0.7, 1.0), C("#bff6ff"), CF(0, 0, 0), { Material = Enum.Material.Glass, Transparency = 0.25 })
+		for k = 0, 4 do
+			local a = k / 5 * math.pi * 2
+			rig:part(j, "Cylinder", V(0.1, 0.9, 0.1), C("#8feaff"), CF(math.cos(a) * 0.3, -0.6, math.sin(a) * 0.3), NEON)
+		end
+	elseif kind == "sunbird" then
+		rig:part(j, "Ball", V(0.6, 0.55, 0.8), C("#ffd23a"), CF(0, 0, 0))
+		rig:part(j, "Ball", V(0.4, 0.4, 0.4), C("#ffd23a"), CF(0, 0.3, -0.35))
+		rig:part(j, "Wedge", V(0.12, 0.15, 0.25), C("#ff7a1a"), CF(0, 0.28, -0.62) * ANG(0, math.pi, 0))
+		rig:joint(j .. "wl", j, CF(-0.3, 0.1, 0))
+		rig:joint(j .. "wr", j, CF(0.3, 0.1, 0))
+		rig:part(j .. "wl", "Block", V(0.8, 0.06, 0.45), C("#ffb02a"), CF(-0.4, 0, 0))
+		rig:part(j .. "wr", "Block", V(0.8, 0.06, 0.45), C("#ffb02a"), CF(0.4, 0, 0))
+		rig:part(j, "Block", V(0.25, 0.06, 0.6), C("#ff7a1a"), CF(0, 0, 0.6))
+	elseif kind == "moondrake" then
+		rig:part(j, "Ball", V(0.55, 0.5, 1.0), C("#c8d4ff"), CF(0, 0, 0))
+		rig:part(j, "Ball", V(0.42, 0.38, 0.55), C("#c8d4ff"), CF(0, 0.25, -0.6))
+		rig:part(j, "Ball", V(0.1, 0.1, 0.1), C("#7af0ff"), CF(0.13, 0.32, -0.82), NEON)
+		rig:part(j, "Ball", V(0.1, 0.1, 0.1), C("#7af0ff"), CF(-0.13, 0.32, -0.82), NEON)
+		rig:part(j, "Cylinder", V(0.15, 0.7, 0.15), C("#9aa8e8"), CF(0, -0.05, 0.75) * ANG(math.pi / 2 + 0.3, 0, 0))
+		rig:joint(j .. "wl", j, CF(-0.25, 0.15, 0))
+		rig:joint(j .. "wr", j, CF(0.25, 0.15, 0))
+		rig:part(j .. "wl", "Wedge", V(0.05, 0.5, 0.9), C("#7b6cff"), CF(-0.45, 0.1, 0) * ANG(0, 0, math.pi / 2), { Transparency = 0.15 })
+		rig:part(j .. "wr", "Wedge", V(0.05, 0.5, 0.9), C("#7b6cff"), CF(0.45, 0.1, 0) * ANG(0, 0, -math.pi / 2), { Transparency = 0.15 })
+	end
+end
+
+-- Poses: idle, run, cast, hit, cheer, asleep, burned, sneezing, tripped
+function Models.animateWizard(rig, t: number, moving: boolean)
+	local pose = rig.pose
+	local pt = t - rig.poseT
+	local breathe = math.sin(t * 2.2) * 0.04
+	local body = CF(0, breathe, 0)
+	local chest = CFrame.identity
+	local head = ANG(0, math.sin(t * 0.7) * 0.15, 0)
+	local armL = ANG(0, 0, -0.25 + math.sin(t * 2.2) * 0.04)
+	local armR = ANG(-0.25, 0, 0.25)
+	if moving then
+		body = CF(0, math.abs(math.sin(t * 12)) * 0.35, 0) * ANG(-0.12, 0, math.sin(t * 12) * 0.06)
+		armL = ANG(math.sin(t * 12) * 0.6, 0, -0.3)
+	elseif pose == "cast" then
+		local k = math.min(1, pt * 4)
+		armR = ANG(-0.25 - 2.3 * k, 0, 0.25)
+		armL = ANG(-0.8 * k, 0, -0.5)
+		chest = ANG(0.15 * k, 0, 0)
+	elseif pose == "hit" then
+		local k = math.max(0, 1 - pt * 1.5)
+		body = CF(0, 0, 0.4 * k) * ANG(0.5 * k, 0, math.sin(pt * 30) * 0.15 * k)
+		head = ANG(0.3 * k, 0, 0)
+	elseif pose == "cheer" then
+		local j = math.abs(math.sin(pt * 8))
+		body = CF(0, j * 0.8, 0)
+		armL = ANG(0, 0, -2.6)
+		armR = ANG(0, 0, 2.6)
+	elseif pose == "asleep" then
+		body = CF(0, -0.2, 0) * ANG(0.15, 0, 0.05)
+		head = ANG(0.45, 0, 0.25 + math.sin(t * 1.3) * 0.05)
+		armL = ANG(0, 0, -0.1)
+		armR = ANG(0.1, 0, 0.1)
+	elseif pose == "burned" then
+		body = CF(math.sin(t * 25) * 0.08, math.abs(math.sin(t * 9)) * 0.5, 0)
+		armL = ANG(0, 0, -2.4 + math.sin(t * 18) * 0.4)
+		armR = ANG(0, 0, 2.4 - math.sin(t * 18) * 0.4)
+	elseif pose == "sneezing" then
+		local s = (t % 2.2)
+		local k = if s > 1.6 then math.max(0, 1 - (s - 1.6) * 4) else math.min(1, s / 1.6)
+		local snap = if s > 1.6 then 1 - k else 0
+		head = ANG(-0.35 * k + 0.6 * snap, 0, 0)
+		chest = ANG(-0.15 * k + 0.35 * snap, 0, 0)
+	elseif pose == "tripped" then
+		body = CF(0, -0.1, 0) * ANG(0, 0, 0.18)
+		head = ANG(0.2, math.sin(t * 3) * 0.4, 0)
+	end
+	rig:set("body", body)
+	rig:set("chest", chest)
+	rig:set("head", head)
+	rig:set("armL", armL)
+	rig:set("armR", armR)
+	rig:set("hat", ANG(0, 0, math.sin(t * 1.7) * 0.03))
+	-- familiar orbit
+	local a = t * 1.3
+	rig:set("fam", CF(math.cos(a) * 2.0, math.sin(t * 2.4) * 0.3, math.sin(a) * 2.0) * ANG(0, -a, 0))
+	local flap = math.sin(t * 18) * 0.7
+	if rig.joints.famwl then
+		rig:set("famwl", ANG(0, 0, flap))
+		rig:set("famwr", ANG(0, 0, -flap))
+	end
+end
+
+----------------------------------------------------------------------
+-- Animals
+----------------------------------------------------------------------
+function Models.crocodile(parent)
+	local rig = Rig.new("Crocodile", parent)
+	local skin, belly = C("#4f6b34"), C("#b9b37a")
+	local mat = { Material = Enum.Material.Slate }
+	rig:joint("body", "root", CF(0, 0.55, 0))
+	rig:part("body", "Ball", V(2.0, 1.0, 4.2), skin, CF(0, 0, 0), mat)
+	rig:part("body", "Ball", V(1.7, 0.55, 3.8), belly, CF(0, -0.25, 0))
+	for k = -3, 3 do
+		for _, s in { -0.4, 0.4 } do
+			rig:part("body", "Wedge", V(0.25, 0.3, 0.4), skin:Lerp(C("#000000"), 0.3), CF(s, 0.5, k * 0.55), mat)
+		end
+	end
+	rig:joint("head", "body", CF(0, 0.1, -2.0))
+	rig:part("head", "Block", V(1.1, 0.45, 2.2), skin, CF(0, 0.05, -1.0), mat)
+	rig:part("head", "Ball", V(0.35, 0.4, 0.35), C("#e8e05a"), CF(0.35, 0.35, -0.2), NEON)
+	rig:part("head", "Ball", V(0.35, 0.4, 0.35), C("#e8e05a"), CF(-0.35, 0.35, -0.2), NEON)
+	rig:joint("jaw", "head", CF(0, -0.15, 0))
+	rig:part("jaw", "Block", V(1.0, 0.25, 2.1), belly, CF(0, -0.05, -1.0))
+	for k = 0, 5 do
+		for _, s in { -0.42, 0.42 } do
+			rig:part("head", "Wedge", V(0.08, 0.18, 0.12), C("#ffffff"), CF(s, -0.22, -0.3 - k * 0.32) * ANG(math.pi, 0, 0))
+		end
+	end
+	local prev = "body"
+	for k = 1, 6 do
+		local jn = "tail" .. k
+		rig:joint(jn, prev, CF(0, 0, if k == 1 then 2.0 else 0.75))
+		local r = 0.85 * (1 - k / 7)
+		rig:part(jn, "Ball", V(r * 2, r * 1.1, 1.0), skin, CF(0, 0, 0.3), mat)
+		prev = jn
+	end
+	for _, pos in { V(-1, -0.3, -1.3), V(1, -0.3, -1.3), V(-1, -0.3, 1.3), V(1, -0.3, 1.3) } do
+		rig:part("body", "Ball", V(0.6, 0.5, 0.8), skin, CF(pos), mat)
+	end
+	rig.anim = function(self, t, attack)
+		local a = attack or 0
+		self:set("jaw", ANG(0.1 + 0.7 * a + math.max(0, math.sin(t * 0.8) - 0.9) * 3, 0, 0))
+		self:set("head", ANG(-0.25 * a, 0, 0))
+		self:set("body", CF(0, 0, -1.5 * a))
+		for k = 1, 6 do
+			self:set("tail" .. k, ANG(0, math.sin(t * 2 - k * 0.6) * 0.18 * (1 + a * 2), 0))
+		end
+	end
+	return rig
+end
+
+function Models.snake(parent)
+	local rig = Rig.new("Snake", parent)
+	local a1, a2 = C("#3f8a3a"), C("#e8c23a")
+	local segs = 14
+	for k = 1, segs do
+		local jn = "s" .. k
+		local t = k / segs
+		local ang = t * math.pi * 3
+		local r = 1.6 * (1 - t * 0.7)
+		rig:joint(jn, "root", CF(math.cos(ang) * r, 0.35 + t * 1.8, math.sin(ang) * r))
+		local size = 0.85 * (1 - t * 0.35)
+		rig:part(jn, "Ball", V(size, size, size), if k % 3 == 0 then a2 else a1, CF(0, 0, 0))
+	end
+	rig:joint("head", "root", CF(0, 2.9, -0.4))
+	rig:part("head", "Ball", V(0.9, 0.6, 1.2), a1, CF(0, 0, 0))
+	rig:part("head", "Ball", V(0.2, 0.25, 0.2), C("#ff3a2a"), CF(0.28, 0.18, -0.35), NEON)
+	rig:part("head", "Ball", V(0.2, 0.25, 0.2), C("#ff3a2a"), CF(-0.28, 0.18, -0.35), NEON)
+	rig:part("head", "Block", V(0.08, 0.04, 0.6), C("#d8204a"), CF(0, -0.1, -0.85))
+	rig.anim = function(self, t, attack)
+		local a = attack or 0
+		self:set("head", CF(0, math.sin(t * 2) * 0.15 + a * 0.6, -a * 1.8) * ANG(math.sin(t * 1.5) * 0.2, math.sin(t * 1.1) * 0.4, 0))
+	end
+	return rig
+end
+
+-- kind: bobcat | panther | lion | jaguar
+function Models.bigCat(kind: string, parent)
+	local rig = Rig.new(kind, parent)
+	local fur = ({ bobcat = C("#b08a5a"), panther = C("#26242c"), lion = C("#c8963e"), jaguar = C("#d1a142") })[kind] or C("#b08a5a")
+	local s = ({ bobcat = 0.75, panther = 1.0, lion = 1.2, jaguar = 1.0 })[kind] or 1
+	local mat = { Material = Enum.Material.Fabric }
+	rig:joint("body", "root", CF(0, 1.6 * s, 0))
+	rig:part("body", "Ball", V(1.5, 1.4, 3.3) * s, fur, CF(0, 0, 0), mat)
+	for _, z in { -1.1, 1.1 } do
+		for _, x in { -0.5, 0.5 } do
+			rig:part("body", "Cylinder", V(0.45, 1.6, 0.45) * s, fur, CF(x * s, -0.9 * s, z * s), mat)
+			rig:part("body", "Ball", V(0.5, 0.3, 0.6) * s, fur, CF(x * s, -1.65 * s, (z - 0.1) * s), mat)
+		end
+	end
+	if kind == "jaguar" then
+		for k = 1, 10 do
+			rig:part("body", "Ball", V(0.3, 0.3, 0.3) * s, C("#3a2a1a"), CF(math.sin(k * 2.3) * 0.65 * s, 0.4 * s + math.cos(k) * 0.2, (k / 10 * 2.6 - 1.3) * s))
+		end
+	end
+	rig:joint("head", "body", CF(0, 0.6 * s, -1.75 * s))
+	rig:part("head", "Ball", V(1.15, 1.05, 1.15) * s, fur, CF(0, 0, 0), mat)
+	rig:part("head", "Ball", V(0.65, 0.5, 0.6) * s, fur:Lerp(C("#ffffff"), 0.3), CF(0, -0.18 * s, -0.5 * s), mat)
+	rig:part("head", "Ball", V(0.2, 0.15, 0.12) * s, C("#2a1a1a"), CF(0, -0.02 * s, -0.8 * s))
+	for _, x in { -1, 1 } do
+		rig:part("head", "Ball", V(0.2, 0.18, 0.1) * s, C("#ffe04a"), CF(0.25 * x * s, 0.15 * s, -0.53 * s), NEON)
+		rig:part("head", "Wedge", V(0.15, 0.4, 0.35) * s, fur, CF(0.38 * x * s, 0.55 * s, 0), mat)
+	end
+	if kind == "lion" then
+		rig:part("head", "Ball", V(2.1, 2.0, 1.3) * s, C("#7a4a1e"), CF(0, 0.05, 0.35 * s), mat)
+	end
+	rig:joint("jaw", "head", CF(0, -0.35 * s, -0.4 * s))
+	rig:part("jaw", "Block", V(0.45, 0.12, 0.4) * s, C("#a04040"), CF(0, 0, -0.1 * s))
+	local prev = "body"
+	for k = 1, 5 do
+		local jn = "tail" .. k
+		rig:joint(jn, prev, CF(0, if k == 1 then 0.3 * s else 0, if k == 1 then 1.6 * s else 0.5 * s))
+		rig:part(jn, "Ball", V(0.25, 0.25, 0.6) * s, if k == 5 and kind == "lion" then C("#5a3010") else fur, CF(0, 0, 0.25 * s), mat)
+		prev = jn
+	end
+	rig.anim = function(self, t, attack)
+		local a = attack or 0
+		self:set("body", CF(0, math.sin(t * 2) * 0.05, -2.5 * a) * ANG(0.25 * a, 0, 0))
+		self:set("head", ANG(-0.2 * a + math.sin(t * 0.9) * 0.05, math.sin(t * 0.6) * 0.3 * (1 - a), 0))
+		self:set("jaw", ANG(0.6 * a, 0, 0))
+		for k = 1, 5 do
+			self:set("tail" .. k, ANG(0.25, math.sin(t * 2.5 - k * 0.7) * 0.3, 0))
+		end
+	end
+	return rig
+end
+
+function Models.spider(parent)
+	local rig = Rig.new("Spider", parent)
+	local dark, mark = C("#1e1a22"), C("#c0303a")
+	rig:joint("body", "root", CF(0, 2.0, 0))
+	rig:part("body", "Ball", V(2.4, 2.0, 2.8), dark, CF(0, 0.3, 0.9), { Material = Enum.Material.Fabric })
+	rig:part("body", "Ball", V(0.9, 0.9, 0.3), mark, CF(0, 1.1, 1.3), NEON)
+	rig:part("body", "Ball", V(1.5, 1.2, 1.4), dark, CF(0, 0, -0.9))
+	for k = 0, 3 do
+		rig:part("body", "Ball", V(0.22, 0.22, 0.15), C("#ff3040"), CF((k - 1.5) * 0.25, 0.25 + (k % 2) * 0.15, -1.55), NEON)
+	end
+	for side = -1, 1, 2 do
+		for k = 1, 4 do
+			local jn = "leg" .. side .. k
+			rig:joint(jn, "body", CF(0.6 * side, 0, -1.2 + k * 0.45))
+			rig:part(jn, "Cylinder", V(0.18, 2.2, 0.18), dark, CF(0.9 * side, 0.55, 0) * ANG(0, 0, -side * 1.0))
+			rig:part(jn, "Cylinder", V(0.14, 2.6, 0.14), dark, CF(2.2 * side, -0.4, 0) * ANG(0, 0, side * 0.45))
+		end
+	end
+	rig.anim = function(self, t, attack)
+		local a = attack or 0
+		self:set("body", CF(0, math.sin(t * 1.5) * 0.1 + a * 0.6, -a * 1.5) * ANG(-0.3 * a, 0, 0))
+		for side = -1, 1, 2 do
+			for k = 1, 4 do
+				local w = math.sin(t * 6 + k * 1.3 + side) * 0.12 + (if k == 1 then -a * 0.8 * side else 0)
+				self:set("leg" .. side .. k, ANG(0, 0, w))
+			end
+		end
+	end
+	return rig
+end
+
+----------------------------------------------------------------------
+-- Dragon (our own design: ember scales, gold belly, bat wings, spiked tail)
+----------------------------------------------------------------------
+function Models.dragon(parent)
+	local rig = Rig.new("Dragon", parent)
+	local scales, belly, horn = C("#b3342a"), C("#e8b04a"), C("#f3e6c8")
+	local wingC = C("#7a1c1c")
+	local mat = { Material = Enum.Material.Slate }
+	rig:joint("body", "root", CFrame.identity)
+	rig:part("body", "Ball", V(3.6, 3.2, 8.0), scales, CF(0, 0, 0), mat)
+	rig:part("body", "Ball", V(3.0, 2.4, 7.2), belly, CF(0, -0.6, -0.2))
+	for k = -3, 3 do
+		rig:part("body", "Wedge", V(0.3, 0.9, 1.0), horn, CF(0, 1.65, k * 1.0))
+	end
+	-- neck and head
+	local prev = "body"
+	for k = 1, 5 do
+		local jn = "neck" .. k
+		rig:joint(jn, prev, CF(0, if k == 1 then 0.8 else 0.25, if k == 1 then -3.6 else -1.1))
+		local r = 1.5 - k * 0.12
+		rig:part(jn, "Ball", V(r * 2, r * 2, 1.8), scales, CF(0, 0, -0.4), mat)
+		rig:part(jn, "Wedge", V(0.25, 0.7, 0.6), horn, CF(0, r, -0.4))
+		prev = jn
+	end
+	rig:joint("head", prev, CF(0, 0.2, -1.4))
+	rig:part("head", "Ball", V(2.2, 1.6, 2.4), scales, CF(0, 0.1, -0.4), mat)
+	rig:part("head", "Ball", V(1.6, 0.9, 2.6), scales, CF(0, -0.05, -1.8), mat)
+	for _, s in { -1, 1 } do
+		rig:part("head", "Ball", V(0.4, 0.35, 0.3), C("#ffd23a"), CF(0.7 * s, 0.45, -1.15), NEON)
+		rig:part("head", "Cylinder", V(0.3, 2.2, 0.3), horn, CF(0.6 * s, 1.0, 0.6) * ANG(-1.0, 0, 0.3 * s))
+		rig:part("head", "Ball", V(0.15, 0.15, 0.15), C("#2a0a08"), CF(0.3 * s, 0.15, -3.05))
+	end
+	rig:joint("jaw", "head", CF(0, -0.5, -0.5))
+	rig:part("jaw", "Ball", V(1.4, 0.5, 2.6), belly, CF(0, -0.1, -1.3))
+	local mouth = rig:part("head", "Ball", V(0.4, 0.4, 0.4), C("#ff7a1a"), CF(0, -0.35, -3.0), { Transparency = 1 })
+	mouth:SetAttribute("keepT", true)
+	rig.mouth = mouth
+	-- wings: arm bone, three finger spars and membrane wedges
+	for _, s in { -1, 1 } do
+		local jn = if s < 0 then "wingL" else "wingR"
+		local tip = jn .. "tip"
+		rig:joint(jn, "body", CF(1.4 * s, 1.2, -1.6))
+		rig:part(jn, "Cylinder", V(0.4, 6, 0.4), horn, CF(3 * s, 0, 0) * ANG(0, 0, math.pi / 2))
+		rig:part(jn, "Wedge", V(0.12, 4.5, 6), wingC, CF(3 * s, 0, 2.3) * ANG(0, 0, math.pi / 2 * s) * ANG(0, 0, 0), { Transparency = 0.05 })
+		rig:joint(tip, jn, CF(6 * s, 0, 0))
+		rig:part(tip, "Cylinder", V(0.25, 6.5, 0.25), horn, CF(2.6 * s, 0, 1.6) * ANG(0, -0.55 * s, math.pi / 2))
+		rig:part(tip, "Cylinder", V(0.2, 6.0, 0.2), horn, CF(1.4 * s, 0, 2.8) * ANG(0, -1.1 * s, math.pi / 2))
+		rig:part(tip, "Wedge", V(0.12, 5.4, 6.2), wingC, CF(2.4 * s, 0, 2.6) * ANG(0, 0, math.pi / 2 * s), { Transparency = 0.05 })
+	end
+	-- tail
+	prev = "body"
+	for k = 1, 9 do
+		local jn = "tail" .. k
+		rig:joint(jn, prev, CF(0, 0, if k == 1 then 3.6 else 1.3))
+		local r = 1.4 * (1 - k / 10)
+		rig:part(jn, "Ball", V(r * 2, r * 1.8, 1.8), scales, CF(0, 0, 0.5), mat)
+		rig:part(jn, "Wedge", V(0.2, 0.6 * (1 - k / 12), 0.6), horn, CF(0, r * 0.9, 0.5))
+		prev = jn
+	end
+	rig:part(prev, "Wedge", V(0.2, 1.4, 1.6), horn, CF(0, 0, 1.6))
+	-- legs tucked under
+	for _, p in { V(-1.2, -1.4, -2), V(1.2, -1.4, -2), V(-1.2, -1.4, 2), V(1.2, -1.4, 2) } do
+		rig:part("body", "Cylinder", V(0.6, 1.8, 0.6), scales, CF(p) * ANG(0.9, 0, 0), mat)
+	end
+	rig.anim = function(self, t, breath)
+		local flap = math.sin(t * 3.2)
+		self:set("wingL", ANG(0, 0, -(flap * 0.6 + 0.1)))
+		self:set("wingR", ANG(0, 0, flap * 0.6 + 0.1))
+		self:set("wingLtip", ANG(0, 0, -math.sin(t * 3.2 - 0.8) * 0.4))
+		self:set("wingRtip", ANG(0, 0, math.sin(t * 3.2 - 0.8) * 0.4))
+		self:set("body", CF(0, -flap * 0.6, 0))
+		for k = 1, 5 do
+			self:set("neck" .. k, ANG(0.06 + math.sin(t * 1.5 + k * 0.5) * 0.04, math.sin(t * 0.7 + k * 0.4) * 0.05, 0))
+		end
+		for k = 1, 9 do
+			self:set("tail" .. k, ANG(-0.03, math.sin(t * 2 - k * 0.6) * 0.1, 0))
+		end
+		local b = breath or 0
+		self:set("jaw", ANG(b * 0.6, 0, 0))
+		self:set("head", ANG(-b * 0.35, 0, 0))
+	end
+	return rig
+end
+
+return Models
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">GameData</string>
+          <string name="Source">return {
+	_about = "Rose's Magic World: shared rules data. The web game (web/) and the Roblox game (roblox/) both read this file, so change numbers here, not in code. See docs/GAME-DESIGN.md.",
+	board = {
+		checkpoints = {10, 20, 30, 40, 50, 60, 70, 80, 90},
+		forks = {{
+			bow = -3.2,
+			from = 7,
+			id = "A",
+			name = "Rope Bridge",
+			tiles = {{
+				kind = "chest",
+			}, {
+				hazard = "snake",
+				kind = "hazard",
+			}, {
+				kind = "chest",
+			}, {
+				item = "sword",
+				kind = "item",
+			}},
+			to = 17,
+		}, {
+			bow = -3.2,
+			from = 38,
+			id = "B",
+			name = "Misty Marsh",
+			tiles = {{
+				item = "sword",
+				kind = "item",
+				zone = "river",
+			}, {
+				hazard = "lion",
+				kind = "hazard",
+				zone = "river",
+			}, {
+				kind = "chest",
+				zone = "river",
+			}, {
+				kind = "portal",
+				zone = "river",
+			}, {
+				kind = "chest",
+				zone = "river",
+			}, {
+				zone = "river",
+			}},
+			to = 52,
+		}, {
+			bow = 3.2,
+			from = 74,
+			id = "C",
+			name = "Spider Pass",
+			tiles = {{
+				kind = "chest",
+			}, {
+				hazard = "bobcat",
+				kind = "hazard",
+			}, {
+				hazard = "spider",
+				kind = "hazard",
+			}, {
+				item = "wings",
+				kind = "item",
+			}, {
+				kind = "chest",
+			}},
+			to = 87,
+		}},
+		mainLength = 100,
+		tiles = {
+			["10"] = {
+				kind = "checkpoint",
+			},
+			["12"] = {
+				kind = "chest",
+			},
+			["14"] = {
+				hazard = "snake",
+				kind = "hazard",
+			},
+			["16"] = {
+				item = "sword",
+				kind = "item",
+			},
+			["18"] = {
+				kind = "chest",
+			},
+			["2"] = {
+				item = "sword",
+				kind = "item",
+			},
+			["20"] = {
+				kind = "checkpoint",
+			},
+			["21"] = {
+				item = "potion",
+				kind = "item",
+			},
+			["23"] = {
+				hazard = "bobcat",
+				kind = "hazard",
+			},
+			["25"] = {
+				kind = "chest",
+			},
+			["26"] = {
+				zone = "river",
+			},
+			["27"] = {
+				item = "sword",
+				kind = "item",
+				zone = "river",
+			},
+			["28"] = {
+				zone = "river",
+			},
+			["29"] = {
+				kind = "chest",
+				zone = "river",
+			},
+			["3"] = {
+				kind = "chest",
+			},
+			["30"] = {
+				kind = "checkpoint",
+				zone = "river",
+			},
+			["31"] = {
+				kind = "portal",
+				zone = "river",
+			},
+			["32"] = {
+				item = "shield",
+				kind = "item",
+				zone = "river",
+			},
+			["33"] = {
+				zone = "river",
+			},
+			["34"] = {
+				kind = "chest",
+			},
+			["36"] = {
+				hazard = "crocodile",
+				kind = "hazard",
+			},
+			["40"] = {
+				kind = "checkpoint",
+			},
+			["42"] = {
+				kind = "chest",
+			},
+			["44"] = {
+				item = "wings",
+				kind = "item",
+			},
+			["45"] = {
+				hazard = "panther",
+				kind = "hazard",
+			},
+			["47"] = {
+				item = "sword",
+				kind = "item",
+			},
+			["48"] = {
+				kind = "chest",
+			},
+			["5"] = {
+				hazard = "bobcat",
+				kind = "hazard",
+			},
+			["50"] = {
+				kind = "checkpoint",
+			},
+			["51"] = {
+				kind = "portal",
+			},
+			["53"] = {
+				kind = "chest",
+			},
+			["55"] = {
+				hazard = "snake",
+				kind = "hazard",
+			},
+			["57"] = {
+				kind = "chest",
+			},
+			["58"] = {
+				item = "boots",
+				kind = "item",
+			},
+			["59"] = {
+				zone = "river",
+			},
+			["60"] = {
+				kind = "checkpoint",
+				zone = "river",
+			},
+			["61"] = {
+				zone = "river",
+			},
+			["62"] = {
+				kind = "chest",
+				zone = "river",
+			},
+			["63"] = {
+				zone = "river",
+			},
+			["64"] = {
+				item = "cane",
+				kind = "item",
+				zone = "river",
+			},
+			["65"] = {
+				zone = "river",
+			},
+			["66"] = {
+				zone = "river",
+			},
+			["67"] = {
+				kind = "portal",
+			},
+			["68"] = {
+				hazard = "lion",
+				kind = "hazard",
+			},
+			["70"] = {
+				kind = "checkpoint",
+			},
+			["71"] = {
+				kind = "chest",
+			},
+			["72"] = {
+				item = "sword",
+				kind = "item",
+			},
+			["76"] = {
+				item = "trap",
+				kind = "item",
+			},
+			["77"] = {
+				hazard = "panther",
+				kind = "hazard",
+			},
+			["79"] = {
+				kind = "chest",
+			},
+			["80"] = {
+				kind = "checkpoint",
+			},
+			["82"] = {
+				hazard = "spider",
+				kind = "hazard",
+			},
+			["84"] = {
+				kind = "chest",
+			},
+			["86"] = {
+				kind = "portal",
+			},
+			["88"] = {
+				item = "sword",
+				kind = "item",
+			},
+			["89"] = {
+				kind = "chest",
+			},
+			["9"] = {
+				kind = "chest",
+			},
+			["90"] = {
+				kind = "checkpoint",
+			},
+			["92"] = {
+				kind = "chest",
+			},
+			["93"] = {
+				item = "potion",
+				kind = "item",
+			},
+			["95"] = {
+				hazard = "lion",
+				kind = "hazard",
+			},
+			["97"] = {
+				kind = "portal",
+			},
+			["98"] = {
+				kind = "chest",
+			},
+		},
+	},
+	chest = {
+		_about = "Weights for what a Mystery Chest gives. Players further behind get better tiers (catch-up luck).",
+		catchUpTierBonus = 1,
+		tierWeights = {40, 28, 18, 10, 4},
+		weights = {
+			boots = 12,
+			cane = 12,
+			potion = 18,
+			shield = 10,
+			sword = 30,
+			trap = 8,
+			wings = 10,
+		},
+	},
+	dice = {
+		sides = 6,
+	},
+	duel = {
+		_about = "Strength = swords + total potion tiers. Ties broken by a die roll each. Both spend all swords. Loser goes back to their last Safe Checkpoint.",
+		safeKinds = {"start", "checkpoint", "finish"},
+	},
+	hazards = {
+		bobcat = {
+			emoji = "🐈",
+			name = "Bobcat",
+			swords = 1,
+		},
+		crocodile = {
+			emoji = "🐊",
+			name = "Crocodile",
+			swords = 2,
+		},
+		lion = {
+			emoji = "🦁",
+			name = "Lion",
+			swords = 4,
+		},
+		panther = {
+			emoji = "🐆",
+			name = "Panther",
+			swords = 3,
+		},
+		snake = {
+			emoji = "🐍",
+			name = "Snake",
+			swords = 2,
+		},
+		spider = {
+			emoji = "🕷️",
+			name = "Giant Spider",
+			swords = 5,
+		},
+	},
+	inventoryMax = 6,
+	items = {
+		boots = {
+			anytime = false,
+			emoji = "👢",
+			multiplier = {2, 2, 3, 4, 5},
+			name = "Magic Boots",
+			tiers = true,
+		},
+		cane = {
+			anytime = true,
+			emoji = "🦯",
+			knockback = {5, 6, 7, 8, 10},
+			name = "Cane",
+			range = 10,
+			tiers = true,
+		},
+		potion = {
+			anytime = true,
+			emoji = "🧪",
+			kinds = {"fire", "sleep", "pepper"},
+			name = "Potion",
+			range = 5,
+			tiers = true,
+		},
+		shield = {
+			anytime = true,
+			emoji = "👑",
+			name = "Crown Shield",
+			steps = 10,
+			tiers = false,
+		},
+		sword = {
+			anytime = false,
+			emoji = "🗡️",
+			name = "Sword",
+			stackMax = 9,
+			tiers = false,
+		},
+		trap = {
+			anytime = false,
+			emoji = "🪤",
+			name = "Hidden Trap",
+			skipTurns = 1,
+			tiers = false,
+		},
+		wings = {
+			anytime = false,
+			emoji = "🪽",
+			name = "Wings",
+			tiers = true,
+		},
+	},
+	layout = {
+		_about = "Main road drawn with turtle steps: [tiles to walk, degrees to turn while walking]. Units are studs/metres. x = east, z = south.",
+		segments = {{7, 0}, {2, 90}, {1, 0}, {4, -180}, {1, 0}, {2, 90}, {5, 0}, {12, -180}, {4, 0}, {3, 90}, {1, 0}, {6, -180}, {1, 0}, {3, 90}, {6, 0}, {12, 180}, {4, 0}, {3, -90}, {1, 0}, {5, 180}, {1, 0}, {3, -90}, {7, 0}, {6, -90}},
+		start = {-24, 20},
+		startHeading = 0,
+		tileSpacing = 2.6,
+	},
+	playerColors = {"#ff5c8a", "#2ec4b6", "#ffbf3c", "#9b6cff"},
+	playerNames = {"Rose", "Teal", "Sunny", "Violet"},
+	players = {
+		max = 4,
+		min = 2,
+	},
+	portal = {
+		forwardChance = 0.6,
+		maxSteps = 10,
+		minSteps = 3,
+	},
+	potionKinds = {
+		fire = {
+			emoji = "🔥",
+			name = "Fire Potion",
+			note = "Skips turns.",
+			status = "burned",
+		},
+		pepper = {
+			emoji = "🌶️",
+			name = "Pepper Potion",
+			note = "Skips turns and cannot use items while sneezing.",
+			status = "sneezing",
+		},
+		sleep = {
+			emoji = "💤",
+			name = "Sleep Potion",
+			note = "Skips turns, but wakes up if hit by a cane or a duel.",
+			status = "asleep",
+		},
+	},
+	version = 1,
+	weather = {
+		_fog = "River fog only slows players standing on river tiles.",
+		fogChancePerRound = 0.2,
+		fogRollPenalty = 1,
+		fogRounds = {2, 2},
+		rainChancePerRound = 0.15,
+		rainRollPenalty = 1,
+		rainRounds = {2, 3},
+	},
+	wildlife = {{
+		emoji = "🐊",
+		id = "croc1",
+		kind = "crocodile",
+		name = "Snapping Crocodile",
+		patrol = {"26", "27", "28", "29", "30", "31", "32", "33"},
+		swords = 2,
+	}, {
+		emoji = "🐆",
+		id = "jaguar1",
+		kind = "jaguar",
+		name = "Pacing Jaguar",
+		patrol = {"59", "60", "61", "62", "63", "64", "65", "66"},
+		swords = 2,
+	}, {
+		emoji = "🐊",
+		id = "croc2",
+		kind = "crocodile",
+		name = "Snapping Crocodile",
+		patrol = {"B1", "B2", "B3", "B4", "B5", "B6"},
+		swords = 2,
+	}},
+	wildlifeRules = {
+		_slow = "A slowed player's roll is halved, rounded up.",
+		respawnRounds = 3,
+		slowRange = 1,
+	},
+}</string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="9">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Folder" referent="10">
+      <Properties>
+        <string name="Name">RMWServer</string>
+      </Properties>
+      <Item class="Script" referent="11">
+        <Properties>
+          <string name="Name">Main</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[--!nonstrict
+-- Rose's Magic World: game server.
+-- Runs the real rules (Engine) and tells every player's screen what happened through
+-- one RemoteEvent ("Ev"). Players answer through "Act": roll, use an item, answer a question.
+-- Up to 4 people sit at the table; empty seats are played by bots.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local RMW = ReplicatedStorage:WaitForChild("RMW")
+local Config = require(RMW:WaitForChild("Config"))
+local Layout = require(RMW:WaitForChild("Layout"))
+local Engine = require(RMW:WaitForChild("Engine"))
+local data = require(RMW:WaitForChild("GameData"))
+local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
+
+local TIMING = Config.TIMING
+local board = Layout.build(data)
+WorldBuilder.build(data, board)
+
+-- remotes
+local remotes = Instance.new("Folder")
+remotes.Name = "RMWRemotes"
+local Ev = Instance.new("RemoteEvent")
+Ev.Name = "Ev"
+Ev.Parent = remotes
+local Act = Instance.new("RemoteEvent")
+Act.Name = "Act"
+Act.Parent = remotes
+remotes.Parent = ReplicatedStorage
+
+----------------------------------------------------------------------
+-- Lobby
+----------------------------------------------------------------------
+local lobby = {
+	count = 4,
+	seats = { false, false, false, false }, -- false = bot, or { userId, name }
+}
+local game_ = nil -- the running Engine
+local pending = { roll = nil, asks = {} }
+local nextAsk = 0
+
+local function lobbyState()
+	local seats = {}
+	for i = 1, 4 do
+		local s = lobby.seats[i]
+		local ch = Config.CHARACTERS[i]
+		seats[i] = {
+			human = s ~= false,
+			userId = if s then s.userId else nil,
+			name = if s then s.name else ch.short,
+			character = ch.name,
+			title = ch.title,
+			color = ch.color,
+		}
+	end
+	return { count = lobby.count, seats = seats, running = game_ ~= nil }
+end
+
+local function sendLobby()
+	Ev:FireAllClients("lobby", { lobbyState() })
+end
+
+local function seatOf(player: Player)
+	for i = 1, 4 do
+		local s = lobby.seats[i]
+		if s and s.userId == player.UserId then
+			return i
+		end
+	end
+	return nil
+end
+
+local function takeSeat(player: Player)
+	if game_ or seatOf(player) then
+		return
+	end
+	for i = 1, 4 do
+		if not lobby.seats[i] then
+			lobby.seats[i] = { userId = player.UserId, name = player.DisplayName }
+			if i > lobby.count then
+				lobby.count = i
+			end
+			return
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- The io object the Engine talks to
+----------------------------------------------------------------------
+local function snap()
+	return if game_ then game_:snapshot() else nil
+end
+
+local function ev(name: string, ...)
+	Ev:FireAllClients(name, { ... }, snap())
+end
+
+local function playerOf(p)
+	if p.isBot or not p.userId then
+		return nil
+	end
+	return Players:GetPlayerByUserId(p.userId)
+end
+
+local function waitFor(check: () -> any, timeout: number)
+	local t0 = os.clock()
+	while os.clock() - t0 < timeout do
+		local v = check()
+		if v ~= nil then
+			return v
+		end
+		task.wait(0.1)
+	end
+	return nil
+end
+
+local function ask(p, kind: string, payload, default)
+	if not playerOf(p) then
+		return default
+	end
+	nextAsk += 1
+	local id = nextAsk
+	pending.asks[id] = { idx = p.idx, answer = nil, valid = payload.valid }
+	ev("ask", p.idx, id, kind, payload)
+	local got = waitFor(function()
+		local a = pending.asks[id]
+		if not a then
+			return default
+		end
+		if not playerOf(p) then
+			return default
+		end
+		return a.answer
+	end, Config.ANSWER_TIMEOUT)
+	pending.asks[id] = nil
+	ev("closeAsk", id)
+	return got or default
+end
+
+local io = {}
+function io.log(text, tone)
+	ev("log", text, tone)
+end
+function io.announce(text)
+	ev("announce", text)
+end
+function io.focus(p)
+	ev("focus", p.idx)
+end
+function io.onState()
+	ev("state")
+end
+io.onWildlife = io.onState
+io.onWeather = io.onState
+io.onTraps = io.onState
+function io.pause(ms)
+	task.wait(ms / 1000)
+end
+function io.showRoll(p, face)
+	ev("roll", p.idx, face)
+	task.wait(TIMING.roll)
+end
+function io.moveStep(p, fromId, toId)
+	ev("step", p.idx, fromId, toId)
+	task.wait(TIMING.hop)
+end
+function io.teleport(p, toId, how)
+	local a, b = board.byId[p.node], board.byId[toId]
+	local dist = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) * Config.SCALE
+	ev("teleport", p.idx, p.node, toId, how)
+	if how == "fly" then
+		task.wait(TIMING.fly(dist))
+	elseif how == "portal" then
+		task.wait(TIMING.portal)
+	else
+		task.wait(TIMING.knockback)
+	end
+end
+function io.fx(kind, nodeId, extra)
+	ev("fx", kind, nodeId, extra)
+end
+function io.duel(a, d, sa, sd)
+	ev("duel", a.idx, d.idx, sa, sd)
+	task.wait(TIMING.duel)
+end
+function io.spotlight(a, t, info)
+	ev("spotlight", a.idx, t.idx, info)
+	task.wait(TIMING.spotlight)
+end
+function io.playerFinished(p, place)
+	ev("finished", p.idx, place)
+	task.wait(2)
+end
+function io.gameOver(winner)
+	ev("gameOver", if winner then winner.idx else nil)
+end
+function io.waitForRoll(p)
+	if not playerOf(p) then
+		-- the person left: play this turn as a bot
+		return if Engine.botPreRoll(game_, p) then "flew" else "roll"
+	end
+	pending.roll = { idx = p.idx, result = nil }
+	ev("waitRoll", p.idx)
+	local r = waitFor(function()
+		if not playerOf(p) then
+			return "roll"
+		end
+		return pending.roll and pending.roll.result
+	end, Config.ROLL_TIMEOUT)
+	pending.roll = nil
+	return r or "roll"
+end
+function io.endPreRoll(p, action)
+	if pending.roll and pending.roll.idx == p.idx then
+		pending.roll.result = action
+	end
+end
+function io.chooseFork(p, fork)
+	return ask(p, "fork", {
+		title = `🪧 {fork.name}`,
+		text = "Take the shortcut, or stay on the Main Road?",
+		options = {
+			{ id = "shortcut", label = `⚡ {fork.name} shortcut` },
+			{ id = "main", label = "🛤️ Main Road" },
+		},
+	}, "main")
+end
+function io.choose(p, title, text, options)
+	return ask(p, "choose", { title = title, text = text, options = options }, options[1].id)
+end
+
+----------------------------------------------------------------------
+-- Starting and running a game
+----------------------------------------------------------------------
+local function startGame()
+	if game_ then
+		return
+	end
+	local setup = {}
+	for i = 1, lobby.count do
+		local s = lobby.seats[i]
+		local ch = Config.CHARACTERS[i]
+		local human = s and Players:GetPlayerByUserId(s.userId)
+		table.insert(setup, {
+			name = if human then s.name else ch.short,
+			color = ch.color,
+			isBot = not human,
+			userId = if human then s.userId else nil,
+			character = i,
+		})
+	end
+	game_ = Engine.new(data, board, io, setup)
+	ev("start")
+	task.spawn(function()
+		local ok, err = pcall(function()
+			game_:run()
+		end)
+		if not ok then
+			warn("Rose's Magic World game stopped:", err)
+			ev("log", "⚠️ The game hit a problem and stopped. Press Play again.", "bad")
+		end
+		task.wait(1)
+		game_ = nil
+		pending.roll = nil
+		pending.asks = {}
+		-- people still here keep their seats for the next race
+		for i = 1, 4 do
+			local s = lobby.seats[i]
+			if s and not Players:GetPlayerByUserId(s.userId) then
+				lobby.seats[i] = false
+			end
+		end
+		sendLobby()
+	end)
+end
+
+----------------------------------------------------------------------
+-- Messages from players
+----------------------------------------------------------------------
+local lastAct: { [number]: number } = {}
+
+Act.OnServerEvent:Connect(function(player: Player, kind: unknown, a: unknown, b: unknown)
+	if type(kind) ~= "string" then
+		return
+	end
+	-- simple rate limit
+	local now = os.clock()
+	if lastAct[player.UserId] and now - lastAct[player.UserId] < 0.12 then
+		return
+	end
+	lastAct[player.UserId] = now
+
+	if kind == "hello" then
+		Ev:FireClient(player, "lobby", { lobbyState() })
+		if game_ then
+			Ev:FireClient(player, "start", {}, snap())
+			if pending.roll then
+				Ev:FireClient(player, "waitRoll", { pending.roll.idx }, snap())
+			end
+		end
+		return
+	end
+
+	if not game_ then
+		if kind == "count" and type(a) == "number" and seatOf(player) then
+			local n = math.clamp(math.floor(a), 2, 4)
+			-- never drop a seated person
+			for i = n + 1, 4 do
+				if lobby.seats[i] then
+					n = i
+				end
+			end
+			lobby.count = n
+			sendLobby()
+		elseif kind == "seat" then
+			takeSeat(player)
+			sendLobby()
+		elseif kind == "leaveSeat" then
+			local i = seatOf(player)
+			if i then
+				lobby.seats[i] = false
+				sendLobby()
+			end
+		elseif kind == "start" and seatOf(player) then
+			startGame()
+			sendLobby()
+		end
+		return
+	end
+
+	-- in a game: find this person's wizard
+	local me
+	for _, p in game_.players do
+		if not p.isBot and p.userId == player.UserId then
+			me = p
+		end
+	end
+	if not me then
+		return
+	end
+
+	if kind == "roll" then
+		if pending.roll and pending.roll.idx == me.idx and not game_.busy then
+			pending.roll.result = "roll"
+		end
+	elseif kind == "use" then
+		if type(a) ~= "number" then
+			return
+		end
+		local k = math.floor(a)
+		local target = if type(b) == "number" then game_.players[math.floor(b)] else nil
+		local chk = game_:checkItem(me, k)
+		if not chk.ok then
+			Ev:FireClient(player, "toast", { chk.reason }, snap())
+			return
+		end
+		task.spawn(function()
+			local res = game_:useItem(me, k, target)
+			if not res.ok then
+				Ev:FireClient(player, "toast", { res.reason }, snap())
+			end
+		end)
+	elseif kind == "answer" then
+		if type(a) ~= "number" or type(b) ~= "string" then
+			return
+		end
+		local q = pending.asks[a]
+		if q and q.idx == me.idx then
+			q.answer = b
+		end
+	end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	takeSeat(player)
+	sendLobby()
+end)
+for _, player in Players:GetPlayers() do
+	takeSeat(player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastAct[player.UserId] = nil
+	if game_ then
+		for _, p in game_.players do
+			if p.userId == player.UserId and not p.isBot then
+				p.isBot = true
+				p.name ..= " 🤖"
+				ev("log", `👋 {player.DisplayName} left, a bot takes over.`)
+			end
+		end
+	else
+		local i = seatOf(player)
+		if i then
+			lobby.seats[i] = false
+		end
+		sendLobby()
+	end
+end)
+
+print("🌹 Rose's Magic World server ready:", #board.nodes, "tiles")
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="12">
+        <Properties>
+          <string name="Name">WorldBuilder</string>
+          <string name="Source"><![CDATA[--!nonstrict
+-- Builds the island once on the server: terrain, sea, rivers, the road, tiles,
+-- trees, the castle and the lighting. Animated things (wizards, animals, the dragon)
+-- are made on each player's screen by the client scripts.
+
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("RMW"):WaitForChild("Config"))
+
+local S = Config.SCALE
+local GY = Config.GROUND_Y
+local V = Vector3.new
+local CF = CFrame.new
+
+local WorldBuilder = {}
+
+local function C(hex: string)
+	return Color3.fromHex(hex)
+end
+
+local function part(parent, shape, size, color, cf, props)
+	local p = Instance.new("Part")
+	p.Shape = Enum.PartType[shape]
+	if shape == "Cylinder" then
+		p.Size = V(size.Y, size.X, size.Z)
+		cf = cf * CFrame.Angles(0, 0, math.pi / 2)
+	else
+		p.Size = size
+	end
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CFrame = cf
+	if props then
+		for k, v in props do
+			p[k] = v
+		end
+	end
+	p.Parent = parent
+	return p
+end
+
+local function wedge(parent, size, color, cf, props)
+	local p = Instance.new("WedgePart")
+	p.Size = size
+	p.Color = color
+	p.Anchored = true
+	p.CFrame = cf
+	p.Material = Enum.Material.SmoothPlastic
+	if props then
+		for k, v in props do
+			p[k] = v
+		end
+	end
+	p.Parent = parent
+	return p
+end
+
+local function cone(parent, base: CFrame, r0, r1, h, color, segs, props)
+	local n = segs or 6
+	for i = 0, n - 1 do
+		local t = (i + 0.5) / n
+		local r = r0 + (r1 - r0) * t
+		part(parent, "Cylinder", V(r * 2, h / n * 1.06, r * 2), color, base * CF(0, h / n * (i + 0.5), 0), props)
+	end
+end
+
+-- World position of a tile (top centre).
+function WorldBuilder.tilePos(n): Vector3
+	return V(n.x * S, Config.TILE_Y, n.z * S)
+end
+
+local KIND_COLOR = {
+	start = C("#f4e7c4"),
+	finish = C("#ffd36b"),
+	checkpoint = C("#8fe3ff"),
+	chest = C("#e9d8b0"),
+	item = C("#dfe8c8"),
+	hazard = C("#e7b4ad"),
+	portal = C("#cdb8ff"),
+	fork = C("#e6dcc4"),
+	plain = C("#ded6c2"),
+}
+
+local function label(parent, text, size, color)
+	local holder = part(parent, "Block", V(size, 0.05, size), C("#ffffff"), parent:GetPivot(), { Transparency = 1, CanCollide = false })
+	local g = Instance.new("SurfaceGui")
+	g.Face = Enum.NormalId.Top
+	g.CanvasSize = Vector2.new(200, 200)
+	g.LightInfluence = 1
+	g.Parent = holder
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = text
+	t.TextScaled = true
+	t.Font = Enum.Font.FredokaOne
+	t.TextColor3 = color
+	t.TextTransparency = 0.1
+	t.Parent = g
+	return holder
+end
+
+local function billboard(adornee, text, offset, size)
+	local b = Instance.new("BillboardGui")
+	b.Size = UDim2.fromScale(size or 3, size or 3)
+	b.StudsOffsetWorldSpace = offset or V(0, 4, 0)
+	b.AlwaysOnTop = false
+	b.LightInfluence = 0
+	b.MaxDistance = 220
+	b.Parent = adornee
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = text
+	t.TextScaled = true
+	t.Font = Enum.Font.FredokaOne
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.Parent = b
+	return b
+end
+
+local ITEM_EMOJI = { sword = "🗡️", potion = "🧪", wings = "🪽", cane = "🦯", boots = "👢", shield = "👑", trap = "🪤" }
+
+local function chest(parent, cf)
+	local m = Instance.new("Model")
+	m.Name = "Chest"
+	local wood = { Material = Enum.Material.WoodPlanks }
+	part(m, "Block", V(2.4, 1.4, 1.6), C("#8a5a2b"), cf * CF(0, 0.7, 0), wood)
+	part(m, "Cylinder", V(1.6, 2.4, 1.6), C("#9a6a35"), cf * CF(0, 1.4, 0) * CFrame.Angles(0, 0, math.pi / 2), wood)
+	part(m, "Block", V(2.5, 0.25, 1.7), C("#d9a640"), cf * CF(0, 1.3, 0), { Material = Enum.Material.Metal })
+	part(m, "Block", V(0.4, 0.5, 0.2), C("#ffd36b"), cf * CF(0, 1.2, -0.85), { Material = Enum.Material.Neon })
+	m.Parent = parent
+	return m
+end
+
+local function crystal(parent, cf, color)
+	local m = Instance.new("Model")
+	m.Name = "Crystal"
+	local p = part(m, "Block", V(1.2, 3.2, 1.2), color, cf * CF(0, 3.8, 0) * CFrame.Angles(0, math.pi / 4, math.pi / 4), { Material = Enum.Material.Glass, Transparency = 0.2 })
+	part(m, "Ball", V(1.2, 1.2, 1.2), color, cf * CF(0, 3.8, 0), { Material = Enum.Material.Neon })
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = 14
+	l.Brightness = 1.2
+	l.Parent = p
+	m.Parent = parent
+	return m
+end
+
+local function portal(parent, cf)
+	local m = Instance.new("Model")
+	m.Name = "Portal"
+	for k = 0, 15 do
+		local a = k / 16 * math.pi * 2
+		part(m, "Ball", V(0.7, 0.7, 0.7), C("#a46cff"), cf * CF(math.cos(a) * 2.2, 3.2 + math.sin(a) * 2.2, 0), { Material = Enum.Material.Neon })
+	end
+	local core = part(m, "Cylinder", V(4.2, 0.1, 4.2), C("#5a2aa8"), cf * CF(0, 3.2, 0) * CFrame.Angles(math.pi / 2, 0, 0), { Material = Enum.Material.Neon, Transparency = 0.45, CanCollide = false })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 25
+	pe.Lifetime = NumberRange.new(1, 1.6)
+	pe.Speed = NumberRange.new(0.5, 1.5)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Size = NumberSequence.new(0.35, 0)
+	pe.Color = ColorSequence.new(C("#d6b8ff"), C("#7a3cff"))
+	pe.LightEmission = 1
+	pe.Parent = core
+	m.Parent = parent
+	return m
+end
+
+local function tree(parent, pos: Vector3, rng: Random)
+	local m = Instance.new("Model")
+	m.Name = "Tree"
+	local s = 0.8 + rng:NextNumber() * 0.7
+	local greens = { C("#2f5e25"), C("#3a6e2a"), C("#28501f"), C("#41722f") }
+	local g = greens[rng:NextInteger(1, #greens)]
+	if rng:NextNumber() < 0.45 then
+		-- pine
+		part(m, "Cylinder", V(0.9 * s, 4 * s, 0.9 * s), C("#4a3322"), CF(pos + V(0, 2 * s, 0)), { Material = Enum.Material.Wood })
+		for k = 0, 3 do
+			cone(m, CF(pos + V(0, (2.2 + k * 2.2) * s, 0)), (3.4 - k * 0.7) * s, 0.3 * s, 3.2 * s, g, 4, { Material = Enum.Material.Grass })
+		end
+	else
+		part(m, "Cylinder", V(1.2 * s, 6 * s, 1.2 * s), C("#5a3d26"), CF(pos + V(0, 3 * s, 0)), { Material = Enum.Material.Wood })
+		for k = 1, 4 do
+			local o = V(rng:NextNumber(-1.5, 1.5), 7 * s + rng:NextNumber(-0.5, 1.5), rng:NextNumber(-1.5, 1.5)) * V(s, 1, s)
+			local r = (3 + rng:NextNumber() * 1.5) * s
+			part(m, "Ball", V(r * 2, r * 1.7, r * 2), g:Lerp(C("#5a8a3a"), rng:NextNumber() * 0.25), CF(pos + o), { Material = Enum.Material.Grass })
+		end
+	end
+	m.Parent = parent
+end
+
+local function castle(parent, cf)
+	local m = Instance.new("Model")
+	m.Name = "RosesCastle"
+	local stone = { Material = Enum.Material.Cobblestone }
+	local pink = C("#ff7aa8")
+	part(m, "Block", V(22, 10, 16), C("#e9e1d6"), cf * CF(0, 5, -12), stone)
+	part(m, "Block", V(6, 7, 1), C("#5a3a2a"), cf * CF(0, 3.5, -3.9), { Material = Enum.Material.WoodPlanks })
+	for _, x in { -11, 11 } do
+		for _, z in { -4, -20 } do
+			part(m, "Cylinder", V(6, 16, 6), C("#efe8de"), cf * CF(x, 8, z), stone)
+			cone(m, cf * CF(x, 16, z), 3.8, 0.3, 8, pink, 7, { Material = Enum.Material.SmoothPlastic })
+			local flag = part(m, "Block", V(0.2, 1.4, 2.4), C("#ffd36b"), cf * CF(x, 25, z - 1.2), { Material = Enum.Material.Fabric })
+			flag.Name = "Flag"
+		end
+	end
+	part(m, "Cylinder", V(8, 24, 8), C("#f4eee6"), cf * CF(0, 12, -14), stone)
+	cone(m, cf * CF(0, 24, -14), 5, 0.4, 12, pink, 8)
+	local star = part(m, "Ball", V(2, 2, 2), C("#ffd36b"), cf * CF(0, 37, -14), { Material = Enum.Material.Neon })
+	local l = Instance.new("PointLight")
+	l.Range = 30
+	l.Brightness = 2
+	l.Color = C("#ffd36b")
+	l.Parent = star
+	for k = -3, 3 do
+		part(m, "Block", V(2, 2, 2), C("#e9e1d6"), cf * CF(k * 3, 11, -4), stone)
+	end
+	m.Parent = parent
+	return m
+end
+
+function WorldBuilder.build(data, board)
+	local old = Workspace:FindFirstChild("Island")
+	if old then
+		old:Destroy()
+	end
+	local root = Instance.new("Folder")
+	root.Name = "Island"
+	root.Parent = Workspace
+	local tilesF = Instance.new("Folder")
+	tilesF.Name = "Tiles"
+	tilesF.Parent = root
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = root
+
+	-- bounds
+	local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
+	for _, n in board.nodes do
+		minX, maxX = math.min(minX, n.x * S), math.max(maxX, n.x * S)
+		minZ, maxZ = math.min(minZ, n.z * S), math.max(maxZ, n.z * S)
+	end
+	local center = V((minX + maxX) / 2, GY, (minZ + maxZ) / 2)
+	local radius = math.max(maxX - minX, maxZ - minZ) / 2 + 40
+	root:SetAttribute("CenterX", center.X)
+	root:SetAttribute("CenterZ", center.Z)
+	root:SetAttribute("Radius", radius)
+
+	-- terrain: sea, beach, island
+	local T = Workspace.Terrain
+	T:Clear()
+	T.WaterColor = C("#1d6f86")
+	T.WaterTransparency = 0.35
+	T.WaterReflectance = 0.6
+	T.WaterWaveSize = 0.12
+	T.WaterWaveSpeed = 8
+	T:SetMaterialColor(Enum.Material.Grass, C("#4f7a32"))
+	T:SetMaterialColor(Enum.Material.LeafyGrass, C("#456d2c"))
+	T:SetMaterialColor(Enum.Material.Ground, C("#7a6248"))
+	T:SetMaterialColor(Enum.Material.Sand, C("#d8c08a"))
+	local sea = radius * 4
+	T:FillBlock(CF(center.X, -6, center.Z), V(sea, 12, sea), Enum.Material.Water)
+	T:FillBlock(CF(center.X, -16, center.Z), V(sea, 8, sea), Enum.Material.Sand)
+	T:FillCylinder(CF(center.X, -6, center.Z), 13, radius + 14, Enum.Material.Sand)
+	T:FillCylinder(CF(center.X, -4, center.Z), 12, radius + 4, Enum.Material.Ground)
+	T:FillCylinder(CF(center.X, GY - 2, center.Z), 4, radius, Enum.Material.Grass)
+	T:FillCylinder(CF(center.X, GY - 2.5, center.Z), 3, radius * 0.9, Enum.Material.LeafyGrass)
+	T:FillCylinder(CF(center.X, GY - 2, center.Z), 4, radius * 0.6, Enum.Material.Grass)
+	local rng = Random.new(7)
+	-- gentle hills at the edge
+	for k = 1, 26 do
+		local a = k / 26 * math.pi * 2 + rng:NextNumber() * 0.2
+		local r = radius * (0.88 + rng:NextNumber() * 0.12)
+		local p = center + V(math.cos(a) * r, -4 + rng:NextNumber() * 4, math.sin(a) * r)
+		T:FillBall(p, 10 + rng:NextNumber() * 8, if rng:NextNumber() < 0.3 then Enum.Material.Rock else Enum.Material.Grass)
+	end
+
+	-- road between tiles, and river water under river tiles
+	for _, n in board.nodes do
+		for _, nid in n.next do
+			local m = board.byId[nid]
+			local a, b = V(n.x * S, GY - 0.6, n.z * S), V(m.x * S, GY - 0.6, m.z * S)
+			local mid = (a + b) / 2
+			local len = (b - a).Magnitude
+			local mat = if n.zone == "river" or m.zone == "river" then Enum.Material.Water else Enum.Material.Ground
+			T:FillBlock(CFrame.lookAt(mid, b), V(if mat == Enum.Material.Water then 9 else 5, 1.6, len + 2), mat)
+		end
+		if n.zone == "river" then
+			T:FillCylinder(CF(n.x * S, GY - 1.1, n.z * S), 2.2, 6.5, Enum.Material.Water)
+		end
+	end
+
+	-- tiles
+	for _, n in board.nodes do
+		local pos = V(n.x * S, GY + 0.2, n.z * S)
+		local cf = CF(pos) * CFrame.Angles(0, -n.heading - math.pi / 2, 0)
+		local m = Instance.new("Model")
+		m.Name = "Tile_" .. n.id
+		local base = part(m, "Cylinder", V(7.6, 1.4, 7.6), KIND_COLOR[n.kind] or KIND_COLOR.plain, cf, {
+			Material = if n.kind == "checkpoint" then Enum.Material.Marble else Enum.Material.Slate,
+		})
+		base.Name = "Base"
+		if n.zone == "river" then
+			base.Color = C("#cfe6e8")
+			base.CFrame = base.CFrame + V(0, 0.2, 0)
+		end
+		-- coloured rim for special tiles
+		local rim = ({ hazard = C("#d8423a"), checkpoint = C("#3ab8ff"), portal = C("#8a4cff"), finish = C("#ffc23a"), start = C("#ff6f9a") })[n.kind]
+		if rim then
+			part(m, "Cylinder", V(8.2, 0.9, 8.2), rim, cf * CF(0, -0.35, 0), { Material = Enum.Material.Neon, Transparency = 0.15 })
+		end
+		m.PrimaryPart = base
+		m:SetAttribute("NodeId", n.id)
+		local num = label(m, n.label, 4.5, C("#4a3a2a"))
+		num.CFrame = cf * CF(0, 0.73, 0)
+		if n.kind == "chest" then
+			chest(m, cf * CF(0, 0.7, 1.6) * CFrame.Angles(0, math.pi, 0))
+		elseif n.kind == "item" then
+			local icon = part(m, "Ball", V(1.6, 1.6, 1.6), C("#ffffff"), cf * CF(0, 2.6, 0), { Transparency = 1, CanCollide = false })
+			icon.Name = "ItemIcon"
+			billboard(icon, ITEM_EMOJI[n.item] or "✨", V(0, 0, 0), 3)
+			part(m, "Cylinder", V(3, 0.12, 3), C("#ffe9a8"), cf * CF(0, 0.75, 0), { Material = Enum.Material.Neon, Transparency = 0.5 })
+		elseif n.kind == "checkpoint" then
+			crystal(m, cf * CF(2.6, 0, 0), C("#6fd8ff"))
+		elseif n.kind == "portal" then
+			portal(m, cf)
+		elseif n.kind == "fork" then
+			local sign = part(m, "Cylinder", V(0.4, 5, 0.4), C("#5a3d26"), cf * CF(3.4, 2.5, 0), { Material = Enum.Material.Wood })
+			local board_ = part(m, "Block", V(3.4, 1.1, 0.25), C("#8a6a42"), cf * CF(3.4, 4.4, 0), { Material = Enum.Material.WoodPlanks })
+			local fork
+			for _, f in data.board.forks do
+				if f.id == n.fork then
+					fork = f
+				end
+			end
+			if fork then
+				billboard(board_, "🪧 " .. fork.name, V(0, 1.6, 0), 4)
+			end
+			local _ = sign
+		elseif n.kind == "start" then
+			for _, s in { -1, 1 } do
+				part(m, "Cylinder", V(0.8, 7, 0.8), C("#f4e7c4"), cf * CF(4 * s, 3.5, 0), { Material = Enum.Material.Marble })
+			end
+			local arch = part(m, "Block", V(9, 1, 1), C("#ff6f9a"), cf * CF(0, 7.2, 0), { Material = Enum.Material.SmoothPlastic })
+			billboard(arch, "🌹 START", V(0, 1.5, 0), 5)
+		end
+		m.Parent = tilesF
+	end
+
+	-- castle past tile 100
+	local fin = board.byId[board.finishId]
+	local dir = V(math.cos(fin.heading), 0, math.sin(fin.heading))
+	local cpos = V(fin.x * S, GY, fin.z * S) + dir * 10
+	castle(decor, CFrame.lookAt(cpos, cpos + dir) * CFrame.Angles(0, math.pi, 0))
+
+	-- trees, rocks and flowers away from the road
+	local function nearRoad(p: Vector3, d: number)
+		for _, n in board.nodes do
+			if (V(n.x * S, p.Y, n.z * S) - p).Magnitude < d then
+				return true
+			end
+		end
+		return (p - cpos).Magnitude < 30
+	end
+	local placed = 0
+	for _ = 1, 900 do
+		if placed >= 190 then
+			break
+		end
+		local a = rng:NextNumber() * math.pi * 2
+		local r = math.sqrt(rng:NextNumber()) * (radius - 6)
+		local p = center + V(math.cos(a) * r, 0, math.sin(a) * r)
+		if not nearRoad(p, 9) then
+			tree(decor, p, rng)
+			placed += 1
+		end
+	end
+	for _ = 1, 80 do
+		local a = rng:NextNumber() * math.pi * 2
+		local r = math.sqrt(rng:NextNumber()) * (radius - 4)
+		local p = center + V(math.cos(a) * r, 0.3, math.sin(a) * r)
+		if not nearRoad(p, 6) then
+			local s = rng:NextNumber(0.8, 2.6)
+			part(decor, "Ball", V(s * 1.4, s, s * 1.2), C("#8a8a86"):Lerp(C("#6a6a60"), rng:NextNumber()), CF(p) * CFrame.Angles(0, rng:NextNumber() * 6, 0), { Material = Enum.Material.Rock })
+		end
+	end
+	local flowerColors = { C("#ff7aa8"), C("#ffd36b"), C("#ffffff"), C("#a98cff"), C("#ff6a4a") }
+	for _ = 1, 260 do
+		local a = rng:NextNumber() * math.pi * 2
+		local r = math.sqrt(rng:NextNumber()) * (radius - 4)
+		local p = center + V(math.cos(a) * r, GY + 0.35, math.sin(a) * r)
+		if not nearRoad(p, 5) then
+			part(decor, "Ball", V(0.6, 0.4, 0.6), flowerColors[rng:NextInteger(1, #flowerColors)], CF(p), { CanCollide = false, CastShadow = false })
+		end
+	end
+	-- glowing mushrooms
+	for _ = 1, 40 do
+		local a = rng:NextNumber() * math.pi * 2
+		local r = math.sqrt(rng:NextNumber()) * (radius - 6)
+		local p = center + V(math.cos(a) * r, GY, math.sin(a) * r)
+		if not nearRoad(p, 6) then
+			part(decor, "Cylinder", V(0.5, 1.4, 0.5), C("#f2ead8"), CF(p + V(0, 0.7, 0)))
+			part(decor, "Ball", V(2, 1.1, 2), C("#c58cff"), CF(p + V(0, 1.5, 0)), { Material = Enum.Material.Neon, Transparency = 0.1 })
+		end
+	end
+
+	-- lighting and sky
+	for _, c in Lighting:GetChildren() do
+		if c:IsA("PostEffect") or c:IsA("Atmosphere") or c:IsA("Sky") then
+			c:Destroy()
+		end
+	end
+	local atm = Instance.new("Atmosphere")
+	atm.Density = 0.28
+	atm.Offset = 0.15
+	atm.Color = C("#c7dbe8")
+	atm.Decay = C("#8aa5b8")
+	atm.Glare = 0.3
+	atm.Haze = 1.2
+	atm.Parent = Lighting
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.6
+	bloom.Size = 30
+	bloom.Threshold = 1.4
+	bloom.Parent = Lighting
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Saturation = 0.12
+	cc.Contrast = 0.08
+	cc.Parent = Lighting
+	local rays = Instance.new("SunRaysEffect")
+	rays.Intensity = 0.06
+	rays.Parent = Lighting
+	local clouds = T:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Cover = 0.55
+	clouds.Density = 0.6
+	clouds.Parent = T
+
+	return { center = center, radius = radius, castle = cpos }
+end
+
+return WorldBuilder
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="13">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+      <float name="CharacterWalkSpeed">16</float>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="14">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="Folder" referent="15">
+        <Properties>
+          <string name="Name">RMWClient</string>
+        </Properties>
+        <Item class="ModuleScript" referent="16">
+          <Properties>
+            <string name="Name">CameraRig</string>
+            <string name="Source"><![CDATA[--!nonstrict
+-- Five camera views like the web game, plus a "cinema" shot for item moments.
+--   3d     : orbit around the wizard whose turn it is (drag to turn, wheel/pinch to zoom)
+--   follow : behind the wizard whose turn it is, keeps up as they walk
+--   board  : looking down at the tiles around the current wizard
+--   map    : the whole island in 3D, drag to slide, wheel/pinch to zoom
+--   pov    : through the current wizard's eyes
+
+local UserInputService = game:GetService("UserInputService")
+
+local CameraRig = {}
+CameraRig.__index = CameraRig
+
+local V = Vector3.new
+
+function CameraRig.new(center: Vector3, radius: number)
+	local self = setmetatable({}, CameraRig)
+	self.camera = workspace.CurrentCamera
+	self.camera.CameraType = Enum.CameraType.Scriptable
+	self.camera.FieldOfView = 55
+	self.center = center
+	self.radius = radius
+	self.mode = "follow"
+	self.focus = center
+	self.focusYaw = 0
+	self.yaw = math.rad(30)
+	self.pitch = math.rad(38)
+	self.dist = 55
+	self.mapPan = V(0, 0, 0)
+	self.mapZoom = 1
+	self.mapYaw = 0
+	self.cinema = nil
+	self.current = self.camera.CFrame
+	self:bindInput()
+	return self
+end
+
+function CameraRig:setMode(mode: string)
+	self.mode = mode
+	if mode == "map" then
+		self.mapPan = V(0, 0, 0)
+		self.mapZoom = 1
+	end
+end
+
+function CameraRig:setFocus(pos: Vector3, yaw: number)
+	self.focus = pos
+	self.focusYaw = yaw
+end
+
+function CameraRig:startCinema(target: Vector3, from: Vector3)
+	local dir = from - target
+	dir = V(dir.X, 0, dir.Z)
+	if dir.Magnitude < 1 then
+		dir = V(0, 0, 1)
+	end
+	dir = dir.Unit
+	local side = dir:Cross(V(0, 1, 0))
+	local eye = target + dir * 15 + side * 9 + V(0, 10, 0)
+	self.cinema = CFrame.lookAt(eye, target + V(0, 3.5, 0))
+end
+
+function CameraRig:endCinema()
+	self.cinema = nil
+end
+
+function CameraRig:bindInput()
+	local dragging = false
+	local last = nil
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			last = input.Position
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input, processed)
+		if input.UserInputType == Enum.UserInputType.MouseWheel and not processed then
+			self:zoom(if input.Position.Z > 0 then 0.88 else 1.14)
+		elseif dragging and last and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d = input.Position - last
+			last = input.Position
+			self:drag(d.X, d.Y)
+		end
+	end)
+	UserInputService.TouchPinch:Connect(function(_, scale, _, state, processed)
+		if processed or state ~= Enum.UserInputState.Change then
+			return
+		end
+		self:zoom(1 / math.clamp(scale, 0.9, 1.1))
+	end)
+end
+
+function CameraRig:zoom(k: number)
+	if self.mode == "map" then
+		self.mapZoom = math.clamp(self.mapZoom * k, 0.35, 1.6)
+	else
+		self.dist = math.clamp(self.dist * k, 14, 160)
+	end
+end
+
+function CameraRig:drag(dx: number, dy: number)
+	if self.mode == "map" then
+		local s = self.radius * self.mapZoom / 300
+		local right = V(math.cos(self.mapYaw), 0, -math.sin(self.mapYaw))
+		local fwd = V(math.sin(self.mapYaw), 0, math.cos(self.mapYaw))
+		self.mapPan -= right * dx * s + fwd * dy * s
+	elseif self.mode == "3d" or self.mode == "board" or self.mode == "follow" then
+		self.yaw -= dx * 0.008
+		self.pitch = math.clamp(self.pitch + dy * 0.006, math.rad(8), math.rad(82))
+	end
+end
+
+function CameraRig:wanted(): CFrame
+	if self.cinema then
+		return self.cinema
+	end
+	local f = self.focus
+	if self.mode == "map" then
+		local c = self.center + self.mapPan
+		local d = self.radius * 1.9 * self.mapZoom
+		local eye = c + V(math.sin(self.mapYaw) * d * 0.45, d * 1.1, math.cos(self.mapYaw) * d * 0.45)
+		return CFrame.lookAt(eye, c)
+	elseif self.mode == "board" then
+		local d = self.dist * 0.9
+		local eye = f + V(math.sin(self.yaw) * d * 0.25, d * 1.05, math.cos(self.yaw) * d * 0.25)
+		return CFrame.lookAt(eye, f)
+	elseif self.mode == "pov" then
+		local look = V(math.cos(self.focusYaw), 0, math.sin(self.focusYaw))
+		local eye = f + V(0, 6.2, 0) - look * 1.5
+		return CFrame.lookAt(eye, eye + look * 10 - V(0, 1.6, 0))
+	elseif self.mode == "follow" then
+		local back = -V(math.cos(self.focusYaw), 0, math.sin(self.focusYaw))
+		local d = math.clamp(self.dist * 0.45, 12, 60)
+		local eye = f + back * d + V(0, d * 0.55, 0)
+		return CFrame.lookAt(eye, f + V(0, 3, 0))
+	end
+	-- 3d orbit
+	local d = self.dist
+	local eye = f + V(math.sin(self.yaw) * math.cos(self.pitch) * d, math.sin(self.pitch) * d, math.cos(self.yaw) * math.cos(self.pitch) * d)
+	return CFrame.lookAt(eye, f + V(0, 2, 0))
+end
+
+function CameraRig:update(dt: number)
+	local want = self:wanted()
+	local k = 1 - math.exp(-dt * (if self.cinema then 3.2 else 4.5))
+	self.current = self.current:Lerp(want, k)
+	self.camera.CameraType = Enum.CameraType.Scriptable
+	self.camera.CFrame = self.current
+end
+
+return CameraRig
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="LocalScript" referent="17">
+          <Properties>
+            <string name="Name">Client</string>
+            <string name="Source"><![CDATA[--!nonstrict
+-- Rose's Magic World: what each player sees.
+-- Builds the wizards, animals, dragon and effects on this screen, plays the server's
+-- events as animations, and sends the player's choices back to the server.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+
+local RMW = ReplicatedStorage:WaitForChild("RMW")
+local Config = require(RMW:WaitForChild("Config"))
+local Layout = require(RMW:WaitForChild("Layout"))
+local Models = require(RMW:WaitForChild("Models"))
+local data = require(RMW:WaitForChild("GameData"))
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+
+local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
+local Ev: RemoteEvent = remotes:WaitForChild("Ev")
+local Act: RemoteEvent = remotes:WaitForChild("Act")
+local island = workspace:WaitForChild("Island")
+
+local me = Players.LocalPlayer
+local S = Config.SCALE
+local V = Vector3.new
+local CF = CFrame.new
+local TIMING = Config.TIMING
+
+local board = Layout.build(data)
+
+local function tilePos(id: string): Vector3
+	local n = board.byId[id]
+	return V(n.x * S, Config.TILE_Y, n.z * S)
+end
+local function tileDir(id: string): Vector3
+	local n = board.byId[id]
+	return V(math.cos(n.heading), 0, math.sin(n.heading))
+end
+
+local center = V(island:GetAttribute("CenterX") or 0, Config.GROUND_Y, island:GetAttribute("CenterZ") or 0)
+local radius = island:GetAttribute("Radius") or 150
+
+local fxFolder = Instance.new("Folder")
+fxFolder.Name = "RMW_Local"
+fxFolder.Parent = workspace
+
+----------------------------------------------------------------------
+-- state
+----------------------------------------------------------------------
+local snap = nil -- last snapshot from the server
+local lobbyState = nil
+local pieces = {} -- idx -> { rig, pos, yaw, moving, busyUntil, status, label }
+local waitingRoll = nil -- idx of the player the server waits on
+local openAsk = nil
+local camMode = "follow"
+local focusIdx = 1
+
+local rigCam = CameraRig.new(center, radius)
+local ui
+
+local function myIdx()
+	if not snap then
+		return nil
+	end
+	for i, p in snap.players do
+		if not p.isBot and p.userId == me.UserId then
+			return i
+		end
+	end
+	return nil
+end
+
+----------------------------------------------------------------------
+-- helpers for effects
+----------------------------------------------------------------------
+local function anchorPart(pos: Vector3)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Size = V(1, 1, 1)
+	p.CFrame = CF(pos)
+	p.Parent = fxFolder
+	return p
+end
+
+local function burst(pos: Vector3, colors: { Color3 }, count: number, speed: number?, size: number?)
+	local a = anchorPart(pos)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 0
+	pe.Lifetime = NumberRange.new(0.6, 1.3)
+	pe.Speed = NumberRange.new((speed or 14) * 0.5, speed or 14)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Acceleration = V(0, -18, 0)
+	pe.Drag = 2
+	pe.LightEmission = 0.8
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size or 0.6), NumberSequenceKeypoint.new(1, 0) })
+	local kps = {}
+	for i, c in colors do
+		table.insert(kps, ColorSequenceKeypoint.new((i - 1) / math.max(1, #colors - 1), c))
+	end
+	if #kps == 1 then
+		kps[2] = ColorSequenceKeypoint.new(1, colors[1])
+	end
+	pe.Color = ColorSequence.new(kps)
+	pe.Parent = a
+	pe:Emit(count)
+	task.delay(2, function()
+		a:Destroy()
+	end)
+end
+
+local function floatText(pos: Vector3, msg: string, color: Color3?, seconds: number?, size: number?)
+	local a = anchorPart(pos)
+	local b = Instance.new("BillboardGui")
+	b.Size = UDim2.fromScale(size or 10, (size or 10) * 0.22)
+	b.AlwaysOnTop = true
+	b.LightInfluence = 0
+	b.Parent = a
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = msg
+	t.TextScaled = true
+	t.Font = Enum.Font.FredokaOne
+	t.TextColor3 = color or Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.2
+	t.Parent = b
+	local dur = seconds or 1.6
+	TweenService:Create(a, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = CF(pos + V(0, 3, 0)) }):Play()
+	task.delay(dur * 0.7, function()
+		TweenService:Create(t, TweenInfo.new(dur * 0.3), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	end)
+	task.delay(dur, function()
+		a:Destroy()
+	end)
+	return a
+end
+
+-- emoji that circle a wizard's head for a while
+local function orbit(idx: number, emoji: string, count: number, seconds: number)
+	local pc = pieces[idx]
+	if not pc then
+		return
+	end
+	local parts = {}
+	for k = 1, count do
+		local a = anchorPart(pc.pos)
+		local b = Instance.new("BillboardGui")
+		b.Size = UDim2.fromScale(1.6, 1.6)
+		b.LightInfluence = 0
+		b.Parent = a
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundTransparency = 1
+		t.Text = emoji
+		t.TextScaled = true
+		t.Parent = b
+		parts[k] = a
+	end
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - t0
+		if t > seconds or not pieces[idx] then
+			conn:Disconnect()
+			for _, a in parts do
+				a:Destroy()
+			end
+			return
+		end
+		for k, a in parts do
+			local ang = t * 4 + k / count * math.pi * 2
+			a.CFrame = CF(pieces[idx].pos + V(math.cos(ang) * 2.2, 7.6 + math.sin(t * 6 + k) * 0.2, math.sin(ang) * 2.2))
+		end
+	end)
+end
+
+----------------------------------------------------------------------
+-- wizards
+----------------------------------------------------------------------
+local function slotOffset(idx: number, nodeId: string)
+	if not snap then
+		return V()
+	end
+	local here = {}
+	for i, p in snap.players do
+		if p.node == nodeId and not (pieces[i] and pieces[i].moving) then
+			table.insert(here, i)
+		end
+	end
+	if #here <= 1 then
+		return V()
+	end
+	local k = table.find(here, idx) or 1
+	local a = (k - 1) / #here * math.pi * 2
+	return V(math.cos(a) * 2.2, 0, math.sin(a) * 2.2)
+end
+
+local function makePiece(idx: number, p)
+	local ch = Config.CHARACTERS[p.character or idx] or Config.CHARACTERS[1]
+	local rig = Models.wizard(ch, fxFolder)
+	local pos = tilePos(p.node)
+	local pc = {
+		rig = rig,
+		pos = pos,
+		yaw = tileDir(p.node),
+		moving = false,
+		status = nil,
+	}
+	-- name tag
+	local tag = Instance.new("BillboardGui")
+	tag.Size = UDim2.fromOffset(160, 44)
+	tag.StudsOffsetWorldSpace = V(0, 9.5, 0)
+	tag.LightInfluence = 0
+	tag.MaxDistance = 160
+	tag.Parent = rig.parts[1]
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromScale(1, 1)
+	l.BackgroundTransparency = 1
+	l.TextScaled = true
+	l.Font = Enum.Font.FredokaOne
+	l.TextColor3 = Color3.fromHex(p.color)
+	l.TextStrokeTransparency = 0.25
+	l.Text = p.name
+	l.Parent = tag
+	pc.tag = l
+	-- fire for "burned"
+	pc.fire = Instance.new("Fire")
+	pc.fire.Enabled = false
+	pc.fire.Size = 5
+	pc.fire.Heat = 9
+	pc.fire.Parent = rig.parts[3]
+	pieces[idx] = pc
+	return pc
+end
+
+local function setPose(idx: number, pose: string, hold: number?)
+	local pc = pieces[idx]
+	if not pc then
+		return
+	end
+	pc.rig.pose = pose
+	pc.rig.poseT = os.clock()
+	pc.poseUntil = if hold then os.clock() + hold else nil
+end
+
+local function syncPieces()
+	if not snap then
+		return
+	end
+	for i, p in snap.players do
+		local pc = pieces[i] or makePiece(i, p)
+		if not pc.moving then
+			pc.target = tilePos(p.node) + slotOffset(i, p.node)
+		end
+		pc.tag.Text = `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "")
+		local st = if p.status then p.status.type else nil
+		if p.finished then
+			st = "cheer"
+		end
+		pc.status = st
+		pc.fire.Enabled = st == "burned"
+		if not pc.poseUntil then
+			pc.rig.pose = st or "idle"
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- hazard animals, wandering wildlife, the dragon, lanterns
+----------------------------------------------------------------------
+local hazardRigs = {} -- nodeId -> {rig, cf, attackT}
+local function buildHazards()
+	for _, n in board.nodes do
+		if n.kind == "hazard" then
+			local rig
+			if n.hazard == "snake" then
+				rig = Models.snake(fxFolder)
+			elseif n.hazard == "spider" then
+				rig = Models.spider(fxFolder)
+			elseif n.hazard == "crocodile" then
+				rig = Models.crocodile(fxFolder)
+			else
+				rig = Models.bigCat(n.hazard, fxFolder)
+			end
+			local pos = tilePos(n.id)
+			local dir = tileDir(n.id)
+			local side = dir:Cross(V(0, 1, 0)).Unit
+			local spot = V(pos.X, Config.GROUND_Y, pos.Z) + side * 8
+			local cf = CFrame.lookAt(spot, V(pos.X, Config.GROUND_Y, pos.Z))
+			hazardRigs[n.id] = { rig = rig, cf = cf, attackT = -10, hurtT = -10 }
+			-- a little scene around each one
+			if n.hazard == "spider" then
+				for k = 0, 7 do
+					local p = Instance.new("Part")
+					p.Anchored = true
+					p.CanCollide = false
+					p.Material = Enum.Material.Neon
+					p.Color = Color3.fromHex("#e8e8f0")
+					p.Transparency = 0.55
+					p.Size = V(0.08, 9, 0.08)
+					p.CFrame = CF(spot + V(0, 5, 0)) * CFrame.Angles(0, math.atan2(side.X, side.Z), k / 8 * math.pi)
+					p.Parent = fxFolder
+				end
+			end
+		end
+	end
+end
+
+local wildRigs = {} -- id -> {rig, pos, target, yaw}
+local function syncWildlife()
+	if not snap then
+		return
+	end
+	for _, w in snap.wildlife do
+		local wr = wildRigs[w.id]
+		if not wr then
+			local rig = if w.kind == "crocodile" then Models.crocodile(fxFolder) else Models.bigCat("jaguar", fxFolder)
+			wr = { rig = rig, pos = tilePos(w.node), yaw = V(1, 0, 0) }
+			wildRigs[w.id] = wr
+		end
+		local n = board.byId[w.node]
+		local side = tileDir(w.node):Cross(V(0, 1, 0)).Unit
+		wr.target = V(n.x * S, Config.GROUND_Y - (if w.kind == "crocodile" then 0.8 else 0), n.z * S) - side * 4.5
+		wr.away = w.away
+		wr.rig:setTransparency(if w.away then 1 else 0)
+	end
+end
+
+local dragon = Models.dragon(fxFolder)
+dragon.scale = 1
+local dragonFire = Instance.new("ParticleEmitter")
+dragonFire.Enabled = false
+dragonFire.Rate = 140
+dragonFire.Lifetime = NumberRange.new(0.6, 1.0)
+dragonFire.Speed = NumberRange.new(40, 55)
+dragonFire.SpreadAngle = Vector2.new(10, 10)
+dragonFire.Acceleration = V(0, 6, 0)
+dragonFire.LightEmission = 1
+dragonFire.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 5) })
+dragonFire.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+dragonFire.Color = ColorSequence.new(Color3.fromHex("#fff0a0"), Color3.fromHex("#ff3a10"))
+dragonFire.EmissionDirection = Enum.NormalId.Front
+dragonFire.Parent = dragon.mouth
+local dragonLight = Instance.new("PointLight")
+dragonLight.Color = Color3.fromHex("#ff8a2a")
+dragonLight.Range = 40
+dragonLight.Brightness = 0
+dragonLight.Parent = dragon.mouth
+local breathUntil, nextBreath = 0, os.clock() + 8
+
+local lanterns = {}
+do
+	local rng = Random.new(11)
+	for _ = 1, 22 do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.Shape = Enum.PartType.Ball
+		p.Size = V(1.4, 1.8, 1.4)
+		p.Material = Enum.Material.Neon
+		p.Color = Color3.fromHex("#ffb84a")
+		p.Parent = fxFolder
+		local a, r = rng:NextNumber() * math.pi * 2, rng:NextNumber() * radius * 0.85
+		table.insert(lanterns, { part = p, base = center + V(math.cos(a) * r, 22 + rng:NextNumber() * 30, math.sin(a) * r), ph = rng:NextNumber() * 10 })
+	end
+end
+
+-- rain
+local rainPart = anchorPart(center)
+local rain = Instance.new("ParticleEmitter")
+rain.Enabled = false
+rain.Rate = 600
+rain.Lifetime = NumberRange.new(1, 1.4)
+rain.Speed = NumberRange.new(60, 70)
+rain.EmissionDirection = Enum.NormalId.Bottom
+rain.Size = NumberSequence.new(0.12)
+rain.Squash = NumberSequence.new(-3)
+rain.Transparency = NumberSequence.new(0.4)
+rain.Color = ColorSequence.new(Color3.fromHex("#cfe3ff"))
+rain.Parent = rainPart
+rainPart.Size = V(120, 1, 120)
+
+local function syncWeather()
+	if not snap then
+		return
+	end
+	rain.Enabled = snap.weather.rain > 0
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	if atm then
+		TweenService:Create(atm, TweenInfo.new(2), { Density = if snap.weather.fog > 0 then 0.45 elseif snap.weather.rain > 0 then 0.38 else 0.28 }):Play()
+	end
+	TweenService:Create(Lighting, TweenInfo.new(2), { Brightness = if snap.weather.rain > 0 then 1.4 else 2.4 }):Play()
+end
+
+-- traps are only shown to the player who set them
+local trapMarks = {}
+local function syncTraps()
+	for _, m in trapMarks do
+		m:Destroy()
+	end
+	table.clear(trapMarks)
+	if not snap then
+		return
+	end
+	local mine = myIdx()
+	for _, t in snap.traps do
+		if t[2] == mine then
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.CanCollide = false
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = V(0.3, 3.4, 3.4)
+			p.Color = Color3.fromHex("#8a8a8a")
+			p.Material = Enum.Material.DiamondPlate
+			p.CFrame = CF(tilePos(t[1]) + V(0, 0.2, 2)) * CFrame.Angles(0, 0, math.pi / 2)
+			p.Parent = fxFolder
+			table.insert(trapMarks, p)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- event animations
+----------------------------------------------------------------------
+local function arc(idx: number, from: Vector3, to: Vector3, seconds: number, height: number, spin: number?)
+	local pc = pieces[idx]
+	if not pc then
+		return
+	end
+	pc.moving = true
+	local dir = to - from
+	if V(dir.X, 0, dir.Z).Magnitude > 0.5 then
+		pc.yaw = V(dir.X, 0, dir.Z).Unit
+	end
+	local t0 = os.clock()
+	while true do
+		local k = math.min(1, (os.clock() - t0) / seconds)
+		local e = k * k * (3 - 2 * k)
+		pc.pos = from:Lerp(to, e) + V(0, math.sin(k * math.pi) * height, 0)
+		pc.spin = (spin or 0) * k * math.pi * 2
+		if k >= 1 then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+	pc.spin = 0
+	pc.moving = false
+	pc.target = to
+end
+
+local function stepTo(idx: number, fromId: string, toId: string)
+	task.spawn(arc, idx, tilePos(fromId), tilePos(toId), TIMING.hop * 0.9, 2.2)
+end
+
+local function teleport(idx: number, fromId: string, toId: string, how: string)
+	local from, to = tilePos(fromId), tilePos(toId)
+	if how == "fly" then
+		local dist = (to - from).Magnitude
+		burst(from + V(0, 3, 0), { Color3.fromHex("#ffffff"), Color3.fromHex("#bfe8ff") }, 40)
+		task.spawn(arc, idx, from, to, TIMING.fly(dist) * 0.95, math.clamp(dist * 0.35, 12, 45))
+	elseif how == "portal" then
+		task.spawn(function()
+			local pc = pieces[idx]
+			burst(from + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 60, 18)
+			if pc then
+				pc.rig:setTransparency(0.7)
+			end
+			task.wait(TIMING.portal * 0.45)
+			if pc then
+				pc.pos = to
+				pc.target = to
+				burst(to + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 60, 18)
+				task.wait(0.15)
+				pc.rig:setTransparency(0)
+			end
+		end)
+	else
+		-- knockback: tumble through the air
+		setPose(idx, "hit", TIMING.knockback)
+		task.spawn(arc, idx, from, to, TIMING.knockback * 0.95, 9, 2)
+	end
+end
+
+local function fx(kind: string, nodeId: string, extra)
+	local pos = tilePos(nodeId)
+	if kind == "chest" then
+		burst(pos + V(0, 2, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a") }, 50, 16)
+		floatText(pos + V(0, 6, 0), "✨", nil, 1.2, 4)
+	elseif kind == "hazard" then
+		local h = hazardRigs[nodeId]
+		if h then
+			h.attackT = os.clock()
+		end
+	elseif kind == "win" then
+		local h = hazardRigs[nodeId]
+		if h then
+			h.hurtT = os.clock()
+		end
+		burst(pos + V(0, 3, 0), { Color3.fromHex("#ff5c8a"), Color3.fromHex("#ffd36b"), Color3.fromHex("#6fd8ff") }, 80, 22)
+		floatText(pos + V(0, 7, 0), "⚔️ Victory!", Color3.fromHex("#ffd36b"), 1.6)
+	elseif kind == "wildlife" then
+		floatText(pos + V(0, 7, 0), "❗", Color3.fromHex("#ff6a4a"), 1.2, 4)
+	elseif kind == "duel" then
+		burst(pos + V(0, 4, 0), { Color3.fromHex("#bfe8ff"), Color3.fromHex("#ffffff") }, 80, 26)
+	elseif kind == "portal" then
+		burst(pos + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 50)
+	elseif kind == "shield" then
+		local dome = anchorPart(pos + V(0, 3, 0))
+		dome.Shape = Enum.PartType.Ball
+		dome.Size = V(9, 9, 9)
+		dome.Material = Enum.Material.ForceField
+		dome.Color = Color3.fromHex("#ffd36b")
+		dome.Transparency = 0
+		TweenService:Create(dome, TweenInfo.new(1.6), { Size = V(11, 11, 11), Transparency = 1 }):Play()
+		task.delay(1.7, function()
+			dome:Destroy()
+		end)
+	elseif kind == "cast" then
+		if type(extra) == "number" then
+			setPose(extra, "cast", 0.9)
+			local pc = pieces[extra]
+			if pc then
+				burst(pc.pos + V(0, 7, 0), { Color3.fromHex("#ffffff"), Color3.fromHex("#c8a0ff") }, 30, 10, 0.4)
+			end
+		end
+	elseif kind == "hit" then
+		if type(extra) == "number" then
+			setPose(extra, "hit", 0.8)
+		end
+	elseif kind == "trap" then
+		burst(pos + V(0, 1, 0), { Color3.fromHex("#8a8a8a"), Color3.fromHex("#5a3a2a") }, 40, 12)
+		floatText(pos + V(0, 6, 0), "🪤 SNAP!", Color3.fromHex("#ffffff"), 1.4)
+	end
+end
+
+-- The item moment: camera flies to the target, the potion or cane flies over,
+-- a funny reaction plays, a label says what happened, then the camera goes back.
+local function spotlight(aIdx: number, tIdx: number, info)
+	local a, t = pieces[aIdx], pieces[tIdx]
+	if not a or not t then
+		return
+	end
+	rigCam:startCinema(t.pos, a.pos)
+	task.wait(0.6)
+	setPose(aIdx, "cast", 1)
+	-- projectile
+	local proj = Instance.new("Part")
+	proj.Anchored = true
+	proj.CanCollide = false
+	proj.Parent = fxFolder
+	if info.item == "cane" then
+		proj.Size = V(0.35, 4, 0.35)
+		proj.Color = Color3.fromHex("#8a5a2b")
+		proj.Material = Enum.Material.Wood
+	else
+		proj.Shape = Enum.PartType.Ball
+		proj.Size = V(1.3, 1.6, 1.3)
+		proj.Material = Enum.Material.Glass
+		proj.Transparency = 0.15
+		proj.Color = ({ fire = Color3.fromHex("#ff6a2a"), sleep = Color3.fromHex("#7ab8ff"), pepper = Color3.fromHex("#ff3a5a") })[info.kind] or Color3.fromHex("#c08aff")
+		local l = Instance.new("PointLight")
+		l.Color = proj.Color
+		l.Range = 12
+		l.Brightness = 2
+		l.Parent = proj
+	end
+	local from = a.pos + V(0, 7, 0)
+	local dir = t.pos - a.pos
+	if dir.Magnitude > 40 then
+		from = t.pos - dir.Unit * 40 + V(0, 7, 0)
+	end
+	local to = t.pos + V(0, 5, 0)
+	local t0 = os.clock()
+	while true do
+		local k = math.min(1, (os.clock() - t0) / 0.85)
+		proj.CFrame = CF(from:Lerp(to, k) + V(0, math.sin(k * math.pi) * 8, 0)) * CFrame.Angles(k * 12, 0, k * 9)
+		if k >= 1 then
+			break
+		end
+		RunService.RenderStepped:Wait()
+	end
+	proj:Destroy()
+	local head = t.pos + V(0, 8, 0)
+	if info.blocked then
+		fx("shield", board.byId and snap.players[tIdx].node or "0")
+		floatText(head, "🛡️ BLOCKED!", Color3.fromHex("#ffd36b"), 2.2)
+	elseif info.item == "cane" then
+		burst(head, { Color3.fromHex("#ffffff"), Color3.fromHex("#ffd36b") }, 60, 20)
+		setPose(tIdx, "hit", 1.2)
+		floatText(head, "💥 BONK!", Color3.fromHex("#ffd36b"), 2.2, 12)
+		orbit(tIdx, "⭐", 4, 2.8)
+	elseif info.kind == "sleep" then
+		burst(head, { Color3.fromHex("#bfe0ff"), Color3.fromHex("#7ab8ff") }, 40)
+		floatText(head, "🥱 Yaaawn…", Color3.fromHex("#cfe3ff"), 2.2)
+		setPose(tIdx, "asleep")
+		task.spawn(function()
+			for _ = 1, 5 do
+				floatText(t.pos + V(1.5, 7, 0), "💤", nil, 1.4, 3)
+				task.wait(0.45)
+			end
+		end)
+	elseif info.kind == "fire" then
+		burst(head, { Color3.fromHex("#fff0a0"), Color3.fromHex("#ff3a10") }, 70, 18)
+		floatText(head, "🔥 HOT HOT HOT!", Color3.fromHex("#ffb04a"), 2.2, 12)
+		setPose(tIdx, "burned", 2.6)
+		orbit(tIdx, "🔥", 5, 2.6)
+	elseif info.kind == "pepper" then
+		floatText(head, "Ah… ah…", Color3.fromHex("#ffd0d0"), 1.2)
+		setPose(tIdx, "sneezing")
+		task.wait(1.1)
+		burst(t.pos + V(0, 6.5, 0) + t.yaw * 2, { Color3.fromHex("#ff6a5a"), Color3.fromHex("#ffffff") }, 70, 24)
+		floatText(head, "🤧 ACHOOO!", Color3.fromHex("#ff8a8a"), 1.8, 12)
+	end
+	task.wait(0.9)
+	floatText(t.pos + V(0, 11, 0), info.text, Color3.new(1, 1, 1), 2.8, 18)
+	ui:showBanner(info.text, 2.6)
+	task.wait(2.0)
+	rigCam:endCinema()
+	syncPieces()
+end
+
+local function duel(aIdx: number, dIdx: number, sa: number, sd: number)
+	local a, d = pieces[aIdx], pieces[dIdx]
+	if not a or not d then
+		return
+	end
+	setPose(aIdx, "cast", 1.2)
+	setPose(dIdx, "cast", 1.2)
+	local mid = (a.pos + d.pos) / 2 + V(0, 7, 0)
+	local bolt = Instance.new("Part")
+	bolt.Anchored = true
+	bolt.CanCollide = false
+	bolt.Material = Enum.Material.Neon
+	bolt.Color = Color3.fromHex("#bfe8ff")
+	bolt.Size = V(0.4, 0.4, math.max(2, (a.pos - d.pos).Magnitude))
+	bolt.CFrame = CFrame.lookAt(mid, d.pos + V(0, 7, 0))
+	bolt.Parent = fxFolder
+	TweenService:Create(bolt, TweenInfo.new(1.2), { Transparency = 1 }):Play()
+	task.delay(1.3, function()
+		bolt:Destroy()
+	end)
+	floatText(mid + V(0, 3, 0), `⚡ {sa} vs {sd} ⚡`, Color3.fromHex("#bfe8ff"), 1.4, 10)
+end
+
+----------------------------------------------------------------------
+-- player actions
+----------------------------------------------------------------------
+local function itemName(it)
+	if it.type == "potion" then
+		local pk = data.potionKinds[it.kind]
+		return `{pk.emoji} {pk.name} {({ "I", "II", "III", "IV", "V" })[it.tier] or it.tier}`
+	end
+	local def = data.items[it.type]
+	return `{def.emoji} {def.name}` .. (if def.tiers then " " .. (({ "I", "II", "III", "IV", "V" })[it.tier] or tostring(it.tier)) else "")
+end
+
+local function progressOf(p)
+	return board.byId[p.node].progress
+end
+
+local function openBag()
+	local i = myIdx()
+	if not i or not snap then
+		return
+	end
+	local p = snap.players[i]
+	if #p.items == 0 then
+		ui:toast("Your bag is empty. Open chests to find magic items!")
+		return
+	end
+	local opts = {}
+	for k, it in p.items do
+		table.insert(opts, { id = tostring(k), label = itemName(it) })
+	end
+	ui:ask("🎒 Your magic bag", "Pick an item to use.", opts, function(id)
+		local k = tonumber(id)
+		local it = p.items[k]
+		if not it then
+			return
+		end
+		if it.type == "potion" or it.type == "cane" then
+			local range = data.items[it.type].range
+			local targets = {}
+			for j, q in snap.players do
+				local n = board.byId[q.node]
+				local safe = n.kind == "start" or n.kind == "checkpoint" or n.kind == "finish"
+				if j ~= i and not q.finished and not safe and math.abs(progressOf(q) - progressOf(p)) <= range then
+					table.insert(targets, { id = tostring(j), label = `🎯 {q.name} (tile {q.node})` })
+				end
+			end
+			if #targets == 0 then
+				ui:toast(`No rival within {range} tiles (rivals on Safe Checkpoints can't be targeted).`)
+				return
+			end
+			ui:ask(`{itemName(it)}`, "Who is the target?", targets, function(tid)
+				Act:FireServer("use", k, tonumber(tid))
+			end, "Cancel")
+		else
+			Act:FireServer("use", k)
+		end
+	end, "Close")
+end
+
+local function refreshButtons()
+	if not snap or snap.over then
+		ui:setRoll(false)
+		ui:setBag(false, 0)
+		return
+	end
+	local i = myIdx()
+	if not i then
+		ui:setRoll(false)
+		ui:setBag(false, 0)
+		return
+	end
+	local p = snap.players[i]
+	ui:setBag(true, #p.items)
+	ui:setRoll(waitingRoll == i, `🎲 Roll, {p.name}`)
+end
+
+----------------------------------------------------------------------
+-- server events
+----------------------------------------------------------------------
+local function setSnap(s)
+	if s then
+		snap = s
+		syncPieces()
+		syncWildlife()
+		syncWeather()
+		syncTraps()
+		ui:setChips(snap)
+		refreshButtons()
+	end
+end
+
+local handlers = {}
+handlers.lobby = function(state)
+	lobbyState = state
+	local seat = nil
+	for i = 1, 4 do
+		if state.seats[i].human and state.seats[i].userId == me.UserId then
+			seat = i
+		end
+	end
+	if not state.running then
+		ui:showLobby(state, seat)
+		rigCam:setMode("map")
+	end
+end
+handlers.start = function()
+	ui:hideLobby()
+	ui:closeModal()
+	for _, pc in pieces do
+		pc.rig:destroy()
+	end
+	table.clear(pieces)
+	syncPieces()
+	rigCam:setMode(camMode)
+end
+handlers.log = function(msg, tone)
+	ui:log(msg, tone)
+end
+handlers.announce = function(msg)
+	ui:showBanner(msg)
+end
+handlers.focus = function(idx)
+	focusIdx = idx
+	waitingRoll = nil
+	refreshButtons()
+end
+handlers.state = function() end
+handlers.waitRoll = function(idx)
+	waitingRoll = idx
+	refreshButtons()
+	if idx == myIdx() then
+		ui:showBanner("🎲 Your turn! Use an item or roll.", 2)
+	end
+end
+handlers.roll = function(idx, face)
+	waitingRoll = nil
+	refreshButtons()
+	ui:showDie(face, TIMING.roll)
+	setPose(idx, "cast", 0.7)
+end
+handlers.step = function(idx, fromId, toId)
+	stepTo(idx, fromId, toId)
+end
+handlers.teleport = function(idx, fromId, toId, how)
+	teleport(idx, fromId, toId, how)
+end
+handlers.fx = function(kind, nodeId, extra)
+	fx(kind, nodeId, extra)
+end
+handlers.duel = function(a, d, sa, sd)
+	duel(a, d, sa, sd)
+end
+handlers.spotlight = function(a, t, info)
+	task.spawn(spotlight, a, t, info)
+end
+handlers.finished = function(idx, place)
+	setPose(idx, "cheer", 3)
+	local pc = pieces[idx]
+	if pc then
+		burst(pc.pos + V(0, 6, 0), { Color3.fromHex("#ff5c8a"), Color3.fromHex("#ffd36b"), Color3.fromHex("#6fd8ff"), Color3.fromHex("#9dffb0") }, 160, 30)
+	end
+	local words = { "wins! 🏆", "comes 2nd 🥈", "comes 3rd 🥉", "comes 4th" }
+	ui:showBanner(`🏰 {snap and snap.players[idx].name or "?"} {words[place] or ""}`, 3)
+end
+handlers.gameOver = function()
+	waitingRoll = nil
+	refreshButtons()
+	if not snap then
+		return
+	end
+	local list = {}
+	for _, i in snap.places do
+		table.insert(list, snap.players[i])
+	end
+	ui:gameOver(list, function()
+		if lobbyState then
+			ui:showLobby(lobbyState, nil)
+			Act:FireServer("hello")
+		end
+	end)
+end
+handlers.ask = function(idx, id, kind, payload)
+	if idx ~= myIdx() then
+		return
+	end
+	openAsk = id
+	local opts = {}
+	for _, o in payload.options do
+		table.insert(opts, { id = o.id, label = o.label })
+	end
+	ui:ask(payload.title, payload.text, opts, function(choice)
+		Act:FireServer("answer", id, choice)
+	end)
+	local _ = kind
+end
+handlers.closeAsk = function(id)
+	if openAsk == id then
+		openAsk = nil
+		ui:closeModal()
+	end
+end
+handlers.toast = function(msg)
+	ui:toast(msg)
+end
+
+Ev.OnClientEvent:Connect(function(name: string, args, s)
+	-- Events carry the state after the change. Steps and teleports are sent before the
+	-- wizard's tile changes (a "state" event follows), so they only animate.
+	if name ~= "step" and name ~= "teleport" then
+		setSnap(s)
+	end
+	local h = handlers[name]
+	if h then
+		h(table.unpack(args or {}))
+	end
+end)
+
+----------------------------------------------------------------------
+-- set up and run
+----------------------------------------------------------------------
+ui = Ui.new({
+	camera = function(mode)
+		camMode = mode
+		rigCam:setMode(mode)
+		ui:setCamera(mode)
+	end,
+	roll = function()
+		Act:FireServer("roll")
+	end,
+	bag = openBag,
+	count = function(n)
+		Act:FireServer("count", n)
+	end,
+	start = function()
+		Act:FireServer("start")
+	end,
+	toggleSeat = function()
+		local seated = false
+		if lobbyState then
+			for i = 1, 4 do
+				if lobbyState.seats[i].human and lobbyState.seats[i].userId == me.UserId then
+					seated = true
+				end
+			end
+		end
+		Act:FireServer(if seated then "leaveSeat" else "seat")
+	end,
+})
+ui:setCamera(camMode)
+buildHazards()
+
+RunService.RenderStepped:Connect(function(dt)
+	local t = os.clock()
+	-- wizards
+	for i, pc in pieces do
+		if not pc.moving and pc.target then
+			pc.pos = pc.pos:Lerp(pc.target, 1 - math.exp(-dt * 10))
+		end
+		if pc.poseUntil and t > pc.poseUntil then
+			pc.poseUntil = nil
+			pc.rig.pose = pc.status or "idle"
+		end
+		Models.animateWizard(pc.rig, t + i, pc.moving)
+		local look = pc.yaw
+		local cf = CFrame.lookAt(pc.pos, pc.pos + look) * CFrame.Angles(0, pc.spin or 0, 0)
+		pc.rig:update(cf)
+	end
+	-- camera focus: the wizard whose turn it is
+	local fp = pieces[focusIdx]
+	if fp then
+		local y = math.atan2(fp.yaw.Z, fp.yaw.X)
+		rigCam:setFocus(fp.pos, y)
+	end
+	rigCam:update(dt)
+	rainPart.CFrame = CF(rigCam.camera.CFrame.Position + V(0, 40, 0))
+	-- hazard animals
+	for _, h in hazardRigs do
+		local atk = t - h.attackT
+		local a = if atk < 1.6 then math.sin(math.min(1, atk / 1.6) * math.pi) else 0
+		local hurt = t - h.hurtT
+		local cf = h.cf
+		if hurt < 1.2 then
+			cf = cf * CF(0, math.sin(hurt / 1.2 * math.pi) * 3, 2.5 * hurt) * CFrame.Angles(0, 0, math.sin(hurt * 20) * 0.2)
+		end
+		h.rig.anim(h.rig, t, a)
+		h.rig:update(cf)
+	end
+	-- wandering wildlife
+	for _, w in wildRigs do
+		if w.target then
+			local d = w.target - w.pos
+			if d.Magnitude > 0.2 then
+				w.yaw = V(d.X, 0, d.Z).Unit
+			end
+			w.pos = w.pos:Lerp(w.target, 1 - math.exp(-dt * 1.5))
+		end
+		w.rig.anim(w.rig, t, 0)
+		w.rig:update(CFrame.lookAt(w.pos, w.pos + w.yaw))
+	end
+	-- dragon: a big figure-of-eight over the island
+	local u = t * 0.06
+	local R = radius * 0.8
+	local function path(x)
+		return center + V(math.sin(x) * R, 70 + math.sin(x * 2) * 12, math.sin(x * 2) * R * 0.5)
+	end
+	local p0, p1 = path(u), path(u + 0.01)
+	local vel = p1 - p0
+	local bank = math.clamp((path(u + 0.02) - p1):Cross(vel).Y * -0.05, -0.6, 0.6)
+	if t > nextBreath then
+		breathUntil = t + 2.2
+		nextBreath = t + 16 + math.random() * 10
+	end
+	local breathing = t < breathUntil
+	dragonFire.Enabled = breathing
+	dragonLight.Brightness = if breathing then 6 else 0
+	dragon.anim(dragon, t, if breathing then 1 else 0)
+	dragon:update(CFrame.lookAt(p0, p1) * CFrame.Angles(0, 0, bank))
+	-- lanterns
+	for _, l in lanterns do
+		l.part.CFrame = CF(l.base + V(math.sin(t * 0.2 + l.ph) * 2, math.sin(t * 0.6 + l.ph) * 1.2, math.cos(t * 0.17 + l.ph) * 2))
+	end
+end)
+
+Act:FireServer("hello")
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="18">
+          <Properties>
+            <string name="Name">Ui</string>
+            <string name="Source"><![CDATA[--!nonstrict
+-- The on-screen interface, built in code: lobby, player chips, roll button, bag,
+-- questions, banner, log and camera buttons. Works with mouse and touch.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+
+local Ui = {}
+
+local function C(hex: string)
+	return Color3.fromHex(hex)
+end
+
+local INK = C("#2a1846")
+local PANEL = C("#2b1b4a")
+local PINK = C("#ff5c8a")
+local WHITE = Color3.new(1, 1, 1)
+
+local function new(class: string, props: any, children: { Instance }?)
+	local o = Instance.new(class)
+	for k, v in props do
+		if k ~= "Parent" then
+			o[k] = v
+		end
+	end
+	if children then
+		for _, c in children do
+			c.Parent = o
+		end
+	end
+	if props.Parent then
+		o.Parent = props.Parent
+	end
+	return o
+end
+
+local function corner(r: number)
+	return new("UICorner", { CornerRadius = UDim.new(0, r) })
+end
+local function stroke(c: Color3, t: number?)
+	return new("UIStroke", { Color = c, Thickness = t or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+end
+local function pad(n: number)
+	return new("UIPadding", { PaddingLeft = UDim.new(0, n), PaddingRight = UDim.new(0, n), PaddingTop = UDim.new(0, n), PaddingBottom = UDim.new(0, n) })
+end
+
+local function text(props)
+	props.BackgroundTransparency = props.BackgroundTransparency or 1
+	props.Font = props.Font or Enum.Font.FredokaOne
+	props.TextColor3 = props.TextColor3 or WHITE
+	props.TextScaled = if props.TextScaled == nil then true else props.TextScaled
+	return new("TextLabel", props)
+end
+
+local function button(props, onClick)
+	props.Font = props.Font or Enum.Font.FredokaOne
+	props.TextColor3 = props.TextColor3 or WHITE
+	props.TextScaled = true
+	props.AutoButtonColor = true
+	props.BackgroundColor3 = props.BackgroundColor3 or PINK
+	local b = new("TextButton", props, { corner(12), new("UITextSizeConstraint", { MaxTextSize = 28 }), pad(6) })
+	if onClick then
+		b.Activated:Connect(onClick)
+	end
+	return b
+end
+Ui.button = button
+
+function Ui.new(handlers)
+	local self = setmetatable({}, { __index = Ui })
+	self.handlers = handlers
+	local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local gui = new("ScreenGui", {
+		Name = "RMW",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = pg,
+	})
+	self.gui = gui
+	self.scale = new("UIScale", { Parent = gui })
+	local function rescale()
+		local cam = workspace.CurrentCamera
+		local v = cam.ViewportSize
+		self.scale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 760), 0.55, 1.25)
+	end
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	rescale()
+
+	-- player chips
+	self.chipsRow = new("Frame", {
+		Size = UDim2.new(1, -20, 0, 60),
+		Position = UDim2.fromOffset(10, 10),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }) })
+	self.chips = {}
+
+	-- log
+	self.logBox = new("Frame", {
+		Size = UDim2.fromOffset(360, 170),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 80),
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.35,
+		Parent = gui,
+	}, { corner(12), pad(8), new("UIListLayout", { Padding = UDim.new(0, 2), VerticalAlignment = Enum.VerticalAlignment.Bottom }) })
+	self.logLines = {}
+
+	-- banner
+	self.banner = text({
+		Size = UDim2.fromOffset(760, 70),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.2),
+		Text = "",
+		TextStrokeTransparency = 0.3,
+		Visible = false,
+		Parent = gui,
+	})
+
+	-- die
+	self.die = new("Frame", {
+		Size = UDim2.fromOffset(120, 120),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		BackgroundColor3 = C("#fff4f8"),
+		Visible = false,
+		Parent = gui,
+	}, { corner(22), stroke(PINK, 4) })
+	self.dieText = text({ Size = UDim2.fromScale(1, 1), Text = "6", TextColor3 = PINK, Parent = self.die })
+
+	-- camera buttons
+	local camBar = new("Frame", {
+		Size = UDim2.fromOffset(390, 64),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 10, 1, -10),
+		BackgroundColor3 = INK,
+		BackgroundTransparency = 0.25,
+		Parent = gui,
+	}, { corner(14), pad(6), new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
+	self.camButtons = {}
+	for _, m in { { "3d", "🧭 3D" }, { "follow", "🧙 Follow" }, { "board", "🎲 Board" }, { "map", "🗺️ Map" }, { "pov", "👁️ POV" } } do
+		local b = button({ Size = UDim2.new(0.2, -5, 1, 0), Text = m[2], BackgroundColor3 = PANEL }, function()
+			handlers.camera(m[1])
+		end)
+		b.Parent = camBar
+		self.camButtons[m[1]] = b
+	end
+
+	-- roll + bag
+	self.roll = button({
+		Size = UDim2.fromOffset(220, 70),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -10, 1, -10),
+		Text = "🎲 Roll",
+		Visible = false,
+		Parent = gui,
+	}, function()
+		handlers.roll()
+	end)
+	self.bag = button({
+		Size = UDim2.fromOffset(120, 70),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -240, 1, -10),
+		Text = "🎒 0",
+		BackgroundColor3 = PANEL,
+		Visible = false,
+		Parent = gui,
+	}, function()
+		handlers.bag()
+	end)
+
+	-- modal
+	self.modal = new("Frame", {
+		Size = UDim2.fromOffset(520, 340),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = PANEL,
+		Visible = false,
+		ZIndex = 20,
+		Parent = gui,
+	}, { corner(20), stroke(C("#ff9cc0"), 3), pad(16) })
+	self.modalTitle = text({ Size = UDim2.new(1, 0, 0, 44), Text = "", ZIndex = 21, Parent = self.modal })
+	self.modalText = text({
+		Size = UDim2.new(1, 0, 0, 50),
+		Position = UDim2.fromOffset(0, 48),
+		Text = "",
+		Font = Enum.Font.Gotham,
+		TextColor3 = C("#e8dcff"),
+		ZIndex = 21,
+		Parent = self.modal,
+	})
+	self.modalList = new("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, -108),
+		Position = UDim2.fromOffset(0, 106),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 6,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ZIndex = 21,
+		Parent = self.modal,
+	}, { new("UIListLayout", { Padding = UDim.new(0, 8) }) })
+
+	-- toast
+	self.toastLabel = text({
+		Size = UDim2.fromOffset(640, 40),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -90),
+		BackgroundTransparency = 0.2,
+		BackgroundColor3 = C("#40204a"),
+		Text = "",
+		Visible = false,
+		ZIndex = 30,
+		Parent = gui,
+	}, nil)
+	corner(12).Parent = self.toastLabel
+
+	-- lobby
+	self.lobby = new("Frame", {
+		Size = UDim2.fromOffset(560, 520),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.52),
+		BackgroundColor3 = PANEL,
+		BackgroundTransparency = 0.05,
+		Visible = false,
+		ZIndex = 10,
+		Parent = gui,
+	}, { corner(24), stroke(C("#ff9cc0"), 3), pad(20) })
+	text({ Size = UDim2.new(1, 0, 0, 50), Text = "🌹 Rose's Magic World", TextColor3 = C("#ffd36b"), ZIndex = 11, Parent = self.lobby })
+	text({
+		Size = UDim2.new(1, 0, 0, 40),
+		Position = UDim2.fromOffset(0, 52),
+		Text = "Roll the die, grab magic items, beat wild animals and race to Rose's Castle!",
+		Font = Enum.Font.Gotham,
+		TextColor3 = C("#e8dcff"),
+		ZIndex = 11,
+		Parent = self.lobby,
+	})
+	local countRow = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 46),
+		Position = UDim2.fromOffset(0, 100),
+		BackgroundTransparency = 1,
+		ZIndex = 11,
+		Parent = self.lobby,
+	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
+	text({ Size = UDim2.new(0, 180, 1, 0), Text = "Wizards in the race", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = countRow })
+	self.countButtons = {}
+	for n = 2, 4 do
+		self.countButtons[n] = button({ Size = UDim2.fromOffset(56, 46), Text = tostring(n), BackgroundColor3 = INK, ZIndex = 11, Parent = countRow }, function()
+			handlers.count(n)
+		end)
+	end
+	self.seatRows = {}
+	for i = 1, 4 do
+		local row = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 52),
+			Position = UDim2.fromOffset(0, 150 + (i - 1) * 60),
+			BackgroundColor3 = INK,
+			ZIndex = 11,
+			Parent = self.lobby,
+		}, { corner(14), pad(8) })
+		local dot = new("Frame", { Size = UDim2.fromOffset(34, 34), BackgroundColor3 = WHITE, ZIndex = 12, Parent = row }, { corner(17) })
+		local name = text({ Size = UDim2.new(0.62, -44, 1, 0), Position = UDim2.fromOffset(44, 0), Text = "", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12, Parent = row })
+		local who = text({ Size = UDim2.new(0.38, 0, 1, 0), Position = UDim2.fromScale(0.62, 0), Text = "", TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = C("#ffd36b"), ZIndex = 12, Parent = row })
+		self.seatRows[i] = { row = row, dot = dot, name = name, who = who }
+	end
+	self.startBtn = button({
+		Size = UDim2.new(0.62, 0, 0, 60),
+		Position = UDim2.new(0, 0, 1, -60),
+		Text = "Start the race ✨",
+		ZIndex = 11,
+		Parent = self.lobby,
+	}, function()
+		handlers.start()
+	end)
+	self.seatBtn = button({
+		Size = UDim2.new(0.36, 0, 0, 60),
+		Position = UDim2.new(0.64, 0, 1, -60),
+		Text = "Watch",
+		BackgroundColor3 = INK,
+		ZIndex = 11,
+		Parent = self.lobby,
+	}, function()
+		handlers.toggleSeat()
+	end)
+
+	return self
+end
+
+----------------------------------------------------------------------
+function Ui:showLobby(state, mySeat)
+	self.lobby.Visible = true
+	for n = 2, 4 do
+		self.countButtons[n].BackgroundColor3 = if state.count == n then PINK else INK
+	end
+	for i = 1, 4 do
+		local s = state.seats[i]
+		local r = self.seatRows[i]
+		r.row.Visible = i <= state.count
+		r.dot.BackgroundColor3 = C(s.color)
+		r.name.Text = `{s.character} · {s.title}`
+		r.who.Text = if s.human then `😀 {s.name}` else "🤖 Bot"
+	end
+	self.startBtn.Visible = mySeat ~= nil
+	self.seatBtn.Text = if mySeat then "Just watch" else "Join the race"
+end
+
+function Ui:hideLobby()
+	self.lobby.Visible = false
+end
+
+function Ui:setChips(snapshot, chars)
+	for i, p in snapshot.players do
+		local chip = self.chips[i]
+		if not chip then
+			local f = new("Frame", { Size = UDim2.fromOffset(200, 56), BackgroundColor3 = INK, BackgroundTransparency = 0.15, Parent = self.chipsRow }, { corner(14), pad(6) })
+			local st = stroke(WHITE, 0)
+			st.Parent = f
+			local dot = new("Frame", { Size = UDim2.fromOffset(40, 40), BackgroundColor3 = C(p.color), Parent = f }, { corner(20) })
+			local face = text({ Size = UDim2.fromScale(1, 1), Text = "🧙", Parent = dot })
+			local name = text({ Size = UDim2.new(1, -48, 0.5, 0), Position = UDim2.fromOffset(48, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = "", Parent = f })
+			local info = text({ Size = UDim2.new(1, -48, 0.5, 0), Position = UDim2.new(0, 48, 0.5, 0), TextXAlignment = Enum.TextXAlignment.Left, Text = "", Font = Enum.Font.GothamBold, TextColor3 = C("#e8dcff"), Parent = f })
+			chip = { frame = f, stroke = st, name = name, info = info, face = face }
+			self.chips[i] = chip
+		end
+		local turn = snapshot.turn == i and not snapshot.over
+		chip.stroke.Thickness = if turn then 3 else 0
+		chip.stroke.Color = C(p.color)
+		chip.name.Text = p.name .. (if p.isBot then " 🤖" else "")
+		local status = ""
+		if p.finished then
+			status = ` 🏰{p.place}`
+		elseif p.status then
+			status = ` {({ asleep = "💤", burned = "🔥", sneezing = "🌶️", tripped = "🪤" })[p.status.type] or "😵"}{p.status.turns}`
+		end
+		if p.shieldSteps > 0 then
+			status ..= " 👑"
+		end
+		chip.info.Text = `📍{chars and chars(p.node) or p.node}  🗡️{p.swords}  🎒{#p.items}{status}`
+	end
+	for i = #snapshot.players + 1, #self.chips do
+		self.chips[i].frame:Destroy()
+		self.chips[i] = nil
+	end
+end
+
+function Ui:log(msg: string, tone: string?)
+	local color = if tone == "good" then C("#9dffb0") elseif tone == "bad" then C("#ffb0b0") else C("#f2eaff")
+	local l = text({
+		Size = UDim2.new(1, 0, 0, 22),
+		Text = msg,
+		TextScaled = false,
+		TextSize = 16,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = color,
+		Parent = self.logBox,
+	})
+	table.insert(self.logLines, l)
+	while #self.logLines > 6 do
+		table.remove(self.logLines, 1):Destroy()
+	end
+end
+
+function Ui:showBanner(msg: string, seconds: number?)
+	self.banner.Text = msg
+	self.banner.Visible = true
+	self.banner.TextTransparency = 0
+	self.banner.Size = UDim2.fromOffset(500, 50)
+	TweenService:Create(self.banner, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(760, 70) }):Play()
+	local token = {}
+	self.bannerToken = token
+	task.delay(seconds or 2.2, function()
+		if self.bannerToken == token then
+			TweenService:Create(self.banner, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		end
+	end)
+end
+
+function Ui:showDie(face: number, duration: number)
+	self.die.Visible = true
+	local t0 = os.clock()
+	task.spawn(function()
+		while os.clock() - t0 < duration * 0.6 do
+			self.dieText.Text = tostring(math.random(1, 6))
+			self.die.Rotation = math.random(-25, 25)
+			task.wait(0.06)
+		end
+		self.dieText.Text = tostring(face)
+		self.die.Rotation = 0
+		self.die.Size = UDim2.fromOffset(90, 90)
+		TweenService:Create(self.die, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(130, 130) }):Play()
+		task.wait(duration * 0.4 + 0.6)
+		self.die.Visible = false
+	end)
+end
+
+function Ui:toast(msg: string)
+	self.toastLabel.Text = msg
+	self.toastLabel.Visible = true
+	local token = {}
+	self.toastToken = token
+	task.delay(2.6, function()
+		if self.toastToken == token then
+			self.toastLabel.Visible = false
+		end
+	end)
+end
+
+-- options: { {id, label, disabled?, note?} }, onPick(id)
+function Ui:ask(title: string, body: string, options, onPick, cancelLabel: string?)
+	self.modal.Visible = true
+	self.modalTitle.Text = title
+	self.modalText.Text = body
+	for _, c in self.modalList:GetChildren() do
+		if c:IsA("GuiButton") then
+			c:Destroy()
+		end
+	end
+	for k, o in options do
+		local b = button({
+			Size = UDim2.new(1, -8, 0, 52),
+			Text = o.label,
+			LayoutOrder = k,
+			BackgroundColor3 = if o.disabled then C("#4a3a5a") else PINK,
+			ZIndex = 22,
+			Parent = self.modalList,
+		}, function()
+			if o.disabled then
+				if o.note then
+					self:toast(o.note)
+				end
+				return
+			end
+			self.modal.Visible = false
+			onPick(o.id)
+		end)
+		b.TextTransparency = if o.disabled then 0.4 else 0
+	end
+	if cancelLabel then
+		button({ Size = UDim2.new(1, -8, 0, 46), Text = cancelLabel, LayoutOrder = 99, BackgroundColor3 = INK, ZIndex = 22, Parent = self.modalList }, function()
+			self.modal.Visible = false
+		end)
+	end
+end
+
+function Ui:closeModal()
+	self.modal.Visible = false
+end
+
+function Ui:setCamera(mode: string)
+	for k, b in self.camButtons do
+		b.BackgroundColor3 = if k == mode then PINK else PANEL
+	end
+end
+
+function Ui:setRoll(visible: boolean, label: string?)
+	self.roll.Visible = visible
+	if label then
+		self.roll.Text = label
+	end
+end
+
+function Ui:setBag(visible: boolean, count: number)
+	self.bag.Visible = visible
+	self.bag.Text = `🎒 {count}`
+end
+
+function Ui:gameOver(standings, onAgain)
+	local opts = {}
+	local medals = { "🥇", "🥈", "🥉", "4️⃣" }
+	local lines = {}
+	for k, p in standings do
+		table.insert(lines, `{medals[k] or k} {p.name}`)
+	end
+	self:ask("🏰 Race over!", table.concat(lines, "    "), {
+		{ id = "ok", label = "Back to the lobby" },
+	}, onAgain)
+	local _ = opts
+end
+
+return Ui
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="19">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="FilteringEnabled">true</bool>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+  </Item>
+</roblox>

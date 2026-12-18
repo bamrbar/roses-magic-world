@@ -1,0 +1,185 @@
+{
+  "_about": "Rose's Magic World: shared rules data. The web game (web/) and the Roblox game (roblox/) both read this file, so change numbers here, not in code. See docs/GAME-DESIGN.md.",
+  "version": 1,
+  "players": { "min": 2, "max": 4 },
+  "dice": { "sides": 6 },
+
+  "layout": {
+    "_about": "Main road drawn with turtle steps: [tiles to walk, degrees to turn while walking]. Units are studs/metres. x = east, z = south.",
+    "tileSpacing": 2.6,
+    "start": [-24, 20],
+    "startHeading": 0,
+    "segments": [
+      [7, 0], [2, 90], [1, 0], [4, -180], [1, 0], [2, 90], [5, 0],
+      [12, -180],
+      [4, 0], [3, 90], [1, 0], [6, -180], [1, 0], [3, 90], [6, 0],
+      [12, 180],
+      [4, 0], [3, -90], [1, 0], [5, 180], [1, 0], [3, -90], [7, 0], [6, -90]
+    ]
+  },
+
+  "board": {
+    "mainLength": 100,
+    "checkpoints": [10, 20, 30, 40, 50, 60, 70, 80, 90],
+    "tiles": {
+      "2":  { "kind": "item", "item": "sword" },
+      "3":  { "kind": "chest" },
+      "5":  { "kind": "hazard", "hazard": "bobcat" },
+      "9":  { "kind": "chest" },
+      "10": { "kind": "checkpoint" },
+      "12": { "kind": "chest" },
+      "14": { "kind": "hazard", "hazard": "snake" },
+      "16": { "kind": "item", "item": "sword" },
+      "18": { "kind": "chest" },
+      "20": { "kind": "checkpoint" },
+      "21": { "kind": "item", "item": "potion" },
+      "23": { "kind": "hazard", "hazard": "bobcat" },
+      "25": { "kind": "chest" },
+      "26": { "zone": "river" },
+      "27": { "kind": "item", "item": "sword", "zone": "river" },
+      "28": { "zone": "river" },
+      "29": { "kind": "chest", "zone": "river" },
+      "30": { "kind": "checkpoint", "zone": "river" },
+      "31": { "kind": "portal", "zone": "river" },
+      "32": { "kind": "item", "item": "shield", "zone": "river" },
+      "33": { "zone": "river" },
+      "34": { "kind": "chest" },
+      "36": { "kind": "hazard", "hazard": "crocodile" },
+      "40": { "kind": "checkpoint" },
+      "42": { "kind": "chest" },
+      "44": { "kind": "item", "item": "wings" },
+      "45": { "kind": "hazard", "hazard": "panther" },
+      "47": { "kind": "item", "item": "sword" },
+      "48": { "kind": "chest" },
+      "50": { "kind": "checkpoint" },
+      "51": { "kind": "portal" },
+      "53": { "kind": "chest" },
+      "55": { "kind": "hazard", "hazard": "snake" },
+      "57": { "kind": "chest" },
+      "58": { "kind": "item", "item": "boots" },
+      "59": { "zone": "river" },
+      "60": { "kind": "checkpoint", "zone": "river" },
+      "61": { "zone": "river" },
+      "62": { "kind": "chest", "zone": "river" },
+      "63": { "zone": "river" },
+      "64": { "kind": "item", "item": "cane", "zone": "river" },
+      "65": { "zone": "river" },
+      "66": { "zone": "river" },
+      "67": { "kind": "portal" },
+      "68": { "kind": "hazard", "hazard": "lion" },
+      "70": { "kind": "checkpoint" },
+      "71": { "kind": "chest" },
+      "72": { "kind": "item", "item": "sword" },
+      "76": { "kind": "item", "item": "trap" },
+      "77": { "kind": "hazard", "hazard": "panther" },
+      "79": { "kind": "chest" },
+      "80": { "kind": "checkpoint" },
+      "82": { "kind": "hazard", "hazard": "spider" },
+      "84": { "kind": "chest" },
+      "86": { "kind": "portal" },
+      "88": { "kind": "item", "item": "sword" },
+      "89": { "kind": "chest" },
+      "90": { "kind": "checkpoint" },
+      "92": { "kind": "chest" },
+      "93": { "kind": "item", "item": "potion" },
+      "95": { "kind": "hazard", "hazard": "lion" },
+      "97": { "kind": "portal" },
+      "98": { "kind": "chest" }
+    },
+    "forks": [
+      {
+        "id": "A", "name": "Rope Bridge", "from": 7, "to": 17, "bow": -3.2,
+        "tiles": [
+          { "kind": "chest" },
+          { "kind": "hazard", "hazard": "snake" },
+          { "kind": "chest" },
+          { "kind": "item", "item": "sword" }
+        ]
+      },
+      {
+        "id": "B", "name": "Misty Marsh", "from": 38, "to": 52, "bow": -3.2,
+        "tiles": [
+          { "kind": "item", "item": "sword", "zone": "river" },
+          { "kind": "hazard", "hazard": "lion", "zone": "river" },
+          { "kind": "chest", "zone": "river" },
+          { "kind": "portal", "zone": "river" },
+          { "kind": "chest", "zone": "river" },
+          { "zone": "river" }
+        ]
+      },
+      {
+        "id": "C", "name": "Spider Pass", "from": 74, "to": 87, "bow": 3.2,
+        "tiles": [
+          { "kind": "chest" },
+          { "kind": "hazard", "hazard": "bobcat" },
+          { "kind": "hazard", "hazard": "spider" },
+          { "kind": "item", "item": "wings" },
+          { "kind": "chest" }
+        ]
+      }
+    ]
+  },
+
+  "hazards": {
+    "bobcat":    { "name": "Bobcat",       "emoji": "🐈", "swords": 1 },
+    "snake":     { "name": "Snake",        "emoji": "🐍", "swords": 2 },
+    "crocodile": { "name": "Crocodile",    "emoji": "🐊", "swords": 2 },
+    "panther":   { "name": "Panther",      "emoji": "🐆", "swords": 3 },
+    "lion":      { "name": "Lion",         "emoji": "🦁", "swords": 4 },
+    "spider":    { "name": "Giant Spider", "emoji": "🕷️", "swords": 5 }
+  },
+
+  "wildlife": [
+    { "id": "croc1",   "kind": "crocodile", "name": "Snapping Crocodile", "emoji": "🐊", "patrol": ["26","27","28","29","30","31","32","33"], "swords": 2 },
+    { "id": "jaguar1", "kind": "jaguar",    "name": "Pacing Jaguar",      "emoji": "🐆", "patrol": ["59","60","61","62","63","64","65","66"], "swords": 2 },
+    { "id": "croc2",   "kind": "crocodile", "name": "Snapping Crocodile", "emoji": "🐊", "patrol": ["B1","B2","B3","B4","B5","B6"], "swords": 2 }
+  ],
+  "wildlifeRules": {
+    "slowRange": 1,
+    "respawnRounds": 3,
+    "_slow": "A slowed player's roll is halved, rounded up."
+  },
+
+  "items": {
+    "sword":  { "name": "Sword",        "emoji": "🗡️", "tiers": false, "anytime": false, "stackMax": 9 },
+    "potion": { "name": "Potion",       "emoji": "🧪", "tiers": true,  "anytime": true,  "range": 5, "kinds": ["fire", "sleep", "pepper"] },
+    "wings":  { "name": "Wings",        "emoji": "🪽", "tiers": true,  "anytime": false },
+    "cane":   { "name": "Cane",         "emoji": "🦯", "tiers": true,  "anytime": true,  "range": 10, "knockback": [5, 6, 7, 8, 10] },
+    "boots":  { "name": "Magic Boots",  "emoji": "👢", "tiers": true,  "anytime": false, "multiplier": [2, 2, 3, 4, 5] },
+    "shield": { "name": "Crown Shield", "emoji": "👑", "tiers": false, "anytime": true,  "steps": 10 },
+    "trap":   { "name": "Hidden Trap",  "emoji": "🪤", "tiers": false, "anytime": false, "skipTurns": 1 }
+  },
+  "potionKinds": {
+    "fire":   { "name": "Fire Potion",   "emoji": "🔥", "status": "burned",   "note": "Skips turns." },
+    "sleep":  { "name": "Sleep Potion",  "emoji": "💤", "status": "asleep",   "note": "Skips turns, but wakes up if hit by a cane or a duel." },
+    "pepper": { "name": "Pepper Potion", "emoji": "🌶️", "status": "sneezing", "note": "Skips turns and cannot use items while sneezing." }
+  },
+  "inventoryMax": 6,
+
+  "chest": {
+    "_about": "Weights for what a Mystery Chest gives. Players further behind get better tiers (catch-up luck).",
+    "weights": { "sword": 30, "potion": 18, "wings": 10, "cane": 12, "boots": 12, "shield": 10, "trap": 8 },
+    "tierWeights": [40, 28, 18, 10, 4],
+    "catchUpTierBonus": 1
+  },
+
+  "portal": { "forwardChance": 0.6, "minSteps": 3, "maxSteps": 10 },
+
+  "weather": {
+    "rainChancePerRound": 0.15,
+    "rainRounds": [2, 3],
+    "rainRollPenalty": 1,
+    "fogChancePerRound": 0.2,
+    "fogRounds": [2, 2],
+    "fogRollPenalty": 1,
+    "_fog": "River fog only slows players standing on river tiles."
+  },
+
+  "duel": {
+    "_about": "Strength = swords + total potion tiers. Ties broken by a die roll each. Both spend all swords. Loser goes back to their last Safe Checkpoint.",
+    "safeKinds": ["start", "checkpoint", "finish"]
+  },
+
+  "playerColors": ["#ff5c8a", "#2ec4b6", "#ffbf3c", "#9b6cff"],
+  "playerNames": ["Rose", "Teal", "Sunny", "Violet"]
+}

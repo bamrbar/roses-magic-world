@@ -1,0 +1,15 @@
+# tools and caches
+node_modules/
+web/dist/
+.claude/
+skills-lock.json
+*.log
+.env*
+
+# big original downloads (sources and licences are listed in art/CREDITS.md)
+art/downloads/
+
+# Roblox Studio lock and backup files
+*.rbxlx.lock
+*.rbxl.lock
+art/tools/

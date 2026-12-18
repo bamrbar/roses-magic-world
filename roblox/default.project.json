@@ -1,0 +1,41 @@
+{
+  "name": "RosesMagicWorld",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "RMW": {
+        "$path": "src/shared",
+        "GameData": { "$path": "../shared/game-data.json" }
+      }
+    },
+    "ServerScriptService": {
+      "RMWServer": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$properties": { "CharacterWalkSpeed": 16 },
+      "StarterPlayerScripts": {
+        "RMWClient": { "$path": "src/client" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "Brightness": 2.4,
+        "ClockTime": 15.2,
+        "GeographicLatitude": 35,
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.8,
+        "OutdoorAmbient": [0.45, 0.47, 0.5],
+        "Ambient": [0.12, 0.12, 0.14],
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.25
+      }
+    },
+    "Workspace": {
+      "$properties": { "FilteringEnabled": true }
+    }
+  }
+}
