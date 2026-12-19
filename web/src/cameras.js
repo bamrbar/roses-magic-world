@@ -36,6 +36,11 @@ export class CameraRig {
       this.povPitch = THREE.MathUtils.clamp(down.pitch - (e.clientY - down.y) * 0.004, -0.6, 0.5);
     });
     window.addEventListener('pointerup', () => { down = null; });
+    // follow view: mouse wheel moves the camera closer or further
+    this.dom.addEventListener('wheel', (e) => {
+      if (this.view !== 'follow') return;
+      this.followDist = THREE.MathUtils.clamp((this.followDist || 7.5) * (e.deltaY > 0 ? 1.12 : 0.89), 3.5, 18);
+    }, { passive: true });
   }
 
   setView(view, instant = false) {
@@ -114,9 +119,11 @@ export class CameraRig {
 
   // close behind the wizard's shoulder, like a third-person adventure game
   followPos() {
-    const back = this.focusDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.povYaw).multiplyScalar(-4.2);
-    const side = new THREE.Vector3(-this.focusDir.z, 0, this.focusDir.x).multiplyScalar(0.9);
-    return this.focus.clone().add(back).add(side).add(new THREE.Vector3(0, 2.6 + this.povPitch * 3, 0));
+    // a bit further back and higher so you see the road ahead; the mouse wheel changes the distance
+    const d = this.followDist || 7.5;
+    const back = this.focusDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.povYaw).multiplyScalar(-d);
+    const side = new THREE.Vector3(-this.focusDir.z, 0, this.focusDir.x).multiplyScalar(d * 0.12);
+    return this.focus.clone().add(back).add(side).add(new THREE.Vector3(0, d * 0.55 + this.povPitch * d * 0.6, 0));
   }
 
   followTarget() {
@@ -193,8 +200,8 @@ export class CameraRig {
       this.followDelta.sub(step);
       if (this.followDelta.lengthSq() < 1e-5) this.followDelta = null;
     } else if (this.view === 'follow') {
-      this.persp.position.lerp(this.followPos(), Math.min(1, dt * 4));
-      c.target.lerp(this.followTarget(), Math.min(1, dt * 5));
+      this.persp.position.lerp(this.followPos(), Math.min(1, dt * 2.4));
+      c.target.lerp(this.followTarget(), Math.min(1, dt * 3));
     } else if (this.view === 'pov') {
       const pos = this.povPos();
       this.persp.position.lerp(pos, Math.min(1, dt * 6));

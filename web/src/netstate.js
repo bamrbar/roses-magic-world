@@ -44,8 +44,8 @@ export function applySnapshot(game, s) {
 export const TIMING = {
   spotlight: 3900,
   roll: 1150,
-  hop: 260,
-  hopFast: 170,
+  hop: 360,
+  hopFast: 240,
   duel: 1300,
   portal: 950,
   fly: (dist) => Math.min(1800, 600 + dist * 30) + 50,

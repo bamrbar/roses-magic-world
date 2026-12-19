@@ -163,7 +163,7 @@ const show = {
   async moveStep(p, from, to) {
     const fast = (game.stepsPlanned || 0) > 8;
     sfx.step(stepCount++);
-    await world.hop(p.idx, from, to, fast ? 0.17 : 0.26);
+    await world.hop(p.idx, from, to, fast ? 0.24 : 0.36);
   },
   async teleport(p, to, kind) {
     if (kind === 'portal') sfx.portal(); else if (kind === 'fly') sfx.fly(); else sfx.bad();
