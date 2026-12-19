@@ -403,7 +403,7 @@ function Ui:toast(msg: string)
 	self.toastLabel.Visible = true
 	local token = {}
 	self.toastToken = token
-	task.delay(2.6, function()
+	task.delay(4, function()
 		if self.toastToken == token then
 			self.toastLabel.Visible = false
 		end

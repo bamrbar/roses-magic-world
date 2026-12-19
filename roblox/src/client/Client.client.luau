@@ -269,7 +269,8 @@ local function syncPieces()
 		if not pc.moving then
 			pc.target = tilePos(p.node) + slotOffset(i, p.node)
 		end
-		pc.tag.Text = `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "")
+		local stIcon = if p.status then ({ asleep = "💤", burned = "🔥", sneezing = "🤧", stunned = "💫" })[p.status.type] or "⏳" else nil
+		pc.tag.Text = `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "") .. (if stIcon then `  {stIcon}{p.status.turns}` else "")
 		local st = if p.status then p.status.type else nil
 		if p.finished then
 			st = "cheer"
@@ -772,20 +773,35 @@ local function openBag()
 			return
 		end
 		if it.type == "potion" or it.type == "cane" then
+			-- every rival is listed; the ones you can't reach say why
 			local range = data.items[it.type].range
 			local targets = {}
+			local any = false
 			for j, q in snap.players do
-				local n = board.byId[q.node]
-				local safe = n.kind == "start" or n.kind == "checkpoint" or n.kind == "finish"
-				if j ~= i and not q.finished and not safe and math.abs(progressOf(q) - progressOf(p)) <= range then
-					table.insert(targets, { id = tostring(j), label = `🎯 {q.name} (tile {q.node})` })
+				if j ~= i then
+					local n = board.byId[q.node]
+					local safe = n.kind == "start" or n.kind == "checkpoint" or n.kind == "finish"
+					local gap = math.abs(progressOf(q) - progressOf(p))
+					local note = nil
+					if q.finished then
+						note = `{q.name} has already reached the castle.`
+					elseif safe then
+						note = `{q.name} is on a safe tile (start or checkpoint), so magic can't reach them.`
+					elseif gap > range then
+						note = `{q.name} is {gap} tiles away. This item reaches {range} tiles.`
+					end
+					any = any or note == nil
+					local why = if q.finished then "finished" elseif safe then "safe" else tostring(gap) .. " tiles, too far"
+					table.insert(targets, {
+						id = tostring(j),
+						label = if note then q.name .. "  (" .. why .. ")" else `🎯 {q.name}  ({gap} tiles away)`,
+						disabled = note ~= nil,
+						note = note,
+					})
 				end
 			end
-			if #targets == 0 then
-				ui:toast(`No rival within {range} tiles (rivals on Safe Checkpoints can't be targeted).`)
-				return
-			end
-			ui:ask(`{itemName(it)}`, "Who is the target?", targets, function(tid)
+			local body = if any then "Who gets it? The camera flies over to show what happens." else `Nobody is close enough right now. This item reaches {range} tiles. Try again when a rival is nearer.`
+			ui:ask(`{itemName(it)}`, body, targets, function(tid)
 				Act:FireServer("use", k, tonumber(tid))
 			end, "Cancel")
 		else
