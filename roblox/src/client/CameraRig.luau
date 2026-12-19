@@ -30,6 +30,13 @@ function CameraRig.new(center: Vector3, radius: number)
 	self.mapZoom = 1
 	self.mapYaw = 0
 	self.cinema = nil
+	-- your own adjustments for follow and pov (drag to turn, wheel/pinch to zoom)
+	self.followYaw = 0
+	self.followPitch = math.rad(24)
+	self.followDist = 26
+	self.povYaw = 0
+	self.povPitch = math.rad(-12)
+	self.ignore = {} -- things the follow camera may pass through (the wizards)
 	self.current = self.camera.CFrame
 	self:bindInput()
 	return self
@@ -40,6 +47,9 @@ function CameraRig:setMode(mode: string)
 	if mode == "map" then
 		self.mapPan = V(0, 0, 0)
 		self.mapZoom = 1
+	elseif mode == "pov" then
+		self.povYaw = 0
+		self.povPitch = math.rad(-12)
 	end
 end
 
@@ -101,6 +111,10 @@ end
 function CameraRig:zoom(k: number)
 	if self.mode == "map" then
 		self.mapZoom = math.clamp(self.mapZoom * k, 0.35, 1.6)
+	elseif self.mode == "follow" then
+		self.followDist = math.clamp(self.followDist * k, 10, 70)
+	elseif self.mode == "pov" then
+		self.camera.FieldOfView = math.clamp(self.camera.FieldOfView * k, 35, 80)
 	else
 		self.dist = math.clamp(self.dist * k, 14, 160)
 	end
@@ -112,7 +126,13 @@ function CameraRig:drag(dx: number, dy: number)
 		local right = V(math.cos(self.mapYaw), 0, -math.sin(self.mapYaw))
 		local fwd = V(math.sin(self.mapYaw), 0, math.cos(self.mapYaw))
 		self.mapPan -= right * dx * s + fwd * dy * s
-	elseif self.mode == "3d" or self.mode == "board" or self.mode == "follow" then
+	elseif self.mode == "follow" then
+		self.followYaw -= dx * 0.008
+		self.followPitch = math.clamp(self.followPitch + dy * 0.006, math.rad(5), math.rad(75))
+	elseif self.mode == "pov" then
+		self.povYaw -= dx * 0.006
+		self.povPitch = math.clamp(self.povPitch - dy * 0.005, math.rad(-60), math.rad(40))
+	elseif self.mode == "3d" or self.mode == "board" then
 		self.yaw -= dx * 0.008
 		self.pitch = math.clamp(self.pitch + dy * 0.006, math.rad(8), math.rad(82))
 	end
@@ -133,14 +153,26 @@ function CameraRig:wanted(): CFrame
 		local eye = f + V(math.sin(self.yaw) * d * 0.25, d * 1.05, math.cos(self.yaw) * d * 0.25)
 		return CFrame.lookAt(eye, f)
 	elseif self.mode == "pov" then
-		local look = V(math.cos(self.focusYaw), 0, math.sin(self.focusYaw))
-		local eye = f + V(0, 6.2, 0) - look * 1.5
-		return CFrame.lookAt(eye, eye + look * 10 - V(0, 1.6, 0))
+		-- from the wizard's eyes; your own wizard is hidden in this view
+		local yaw = self.focusYaw + self.povYaw
+		local look = V(math.cos(yaw) * math.cos(self.povPitch), math.sin(self.povPitch), math.sin(yaw) * math.cos(self.povPitch))
+		local eye = f + V(0, 7.4, 0) + V(math.cos(self.focusYaw), 0, math.sin(self.focusYaw)) * 0.6
+		return CFrame.lookAt(eye, eye + look * 10)
 	elseif self.mode == "follow" then
-		local back = -V(math.cos(self.focusYaw), 0, math.sin(self.focusYaw))
-		local d = math.clamp(self.dist * 0.45, 12, 60)
-		local eye = f + back * d + V(0, d * 0.55, 0)
-		return CFrame.lookAt(eye, f + V(0, 3, 0))
+		-- behind and above the wizard; drag to swing around, wheel or pinch to come closer
+		local yaw = self.focusYaw + math.pi + self.followYaw
+		local d = self.followDist
+		local target = f + V(0, 4.5, 0)
+		local dir = V(math.cos(yaw) * math.cos(self.followPitch), math.sin(self.followPitch), math.sin(yaw) * math.cos(self.followPitch))
+		-- keep trees and rocks from blocking the view
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = self.ignore
+		local hit = workspace:Raycast(target, dir * d, params)
+		if hit then
+			d = math.max(9, (hit.Position - target).Magnitude - 1.5)
+		end
+		return CFrame.lookAt(target + dir * d, target)
 	end
 	-- 3d orbit
 	local d = self.dist
@@ -151,6 +183,9 @@ end
 function CameraRig:update(dt: number)
 	local want = self:wanted()
 	local k = 1 - math.exp(-dt * (if self.cinema then 3.2 else 4.5))
+	if self.mode == "pov" and not self.cinema then
+		k = 1 - math.exp(-dt * 12) -- looking around should feel direct
+	end
 	self.current = self.current:Lerp(want, k)
 	self.camera.CameraType = Enum.CameraType.Scriptable
 	self.camera.CFrame = self.current

@@ -1005,6 +1005,22 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	-- camera focus: the wizard whose turn it is
 	local fp = pieces[focusIdx]
+	-- in POV you look through the wizard's eyes, so hide that wizard (only on your screen)
+	local hideIdx = if rigCam.mode == "pov" and not rigCam.cinema then focusIdx else nil
+	for i, pc in pieces do
+		local hide = i == hideIdx
+		if pc.hidden ~= hide then
+			pc.hidden = hide
+			for _, d in pc.rig.model:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.LocalTransparencyModifier = if hide then 1 else 0
+				elseif d:IsA("BillboardGui") then
+					d.Enabled = not hide
+				end
+			end
+		end
+	end
+	rigCam.ignore = { fxFolder, island:FindFirstChild("Tiles") or fxFolder }
 	if fp then
 		local y = math.atan2(fp.yaw.Z, fp.yaw.X)
 		rigCam:setFocus(fp.pos, y)
