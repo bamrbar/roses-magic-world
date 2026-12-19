@@ -941,7 +941,7 @@ function glbWizard(color, styleIdx) {
       g.wings['w-1'].rotation.y = -0.5 - flap;
     }
   }
-  return { root, update, play, setItems, character: ch };
+  return { root, update, play, setItems, character: ch, get pose() { return mode + ':' + (anim.current ? anim.current.getClip().name : '') + (sleeping ? ':sleeping' : ''); } };
 }
 
 function glbCroc() {

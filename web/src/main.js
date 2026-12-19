@@ -333,7 +333,7 @@ function enterGame(setup, g) {
   world.setWeather(game.weather);
   $('#weather').textContent = '';
   focusIdx = 0;
-  setView(store.get('rmw-view') || 'follow');
+  setView('3d'); // every game starts in 3D; the buttons still switch views during play
   show.onState(game);
 }
 

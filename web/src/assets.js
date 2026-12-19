@@ -66,11 +66,19 @@ export function instance(key, { size = 1, axis = 'max', clipsFrom = null } = {})
 }
 
 // Small helper to cross-fade between named animations.
+const FALLBACK = {
+  Idle_Weapon: ['Idle', 'Idle_Attacking'],
+  Run_Weapon: ['Run', 'Run_Holding', 'Walk'],
+  RecieveHit: ['RecieveHit_Attacking', 'Punch'],
+  Spell1: ['Spell2', 'Staff_Attack'],
+  Spell2: ['Spell1', 'Staff_Attack'],
+};
 export function animator(inst) {
   let current = null;
   return {
     play(name, { once = false, fade = 0.2, speed = 1, clamp = false } = {}) {
-      const a = inst.actions[name];
+      // not every character model has every clip: fall back to the closest one it has
+      const a = inst.actions[name] || (FALLBACK[name] || []).map((n) => inst.actions[n]).find(Boolean);
       if (!a) return null;
       if (current === a && !once) return a;
       a.reset();

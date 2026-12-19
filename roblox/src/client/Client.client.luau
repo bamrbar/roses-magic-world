@@ -66,7 +66,7 @@ local lobbyState = nil
 local pieces = {} -- idx -> { rig, pos, yaw, moving, busyUntil, status, label }
 local waitingRoll = nil -- idx of the player the server waits on
 local openAsk = nil
-local camMode = "follow"
+local camMode = "3d"
 local focusIdx = 1
 
 local rigCam = CameraRig.new(center, radius)
@@ -951,6 +951,8 @@ handlers.start = function()
 	end
 	table.clear(pieces)
 	syncPieces()
+	camMode = "3d" -- every game starts in 3D
+	ui:setCamera(camMode)
 	rigCam:setMode(camMode)
 end
 handlers.log = function(msg, tone)
