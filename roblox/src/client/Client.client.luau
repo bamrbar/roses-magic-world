@@ -21,6 +21,7 @@ local Models = require(RMW:WaitForChild("Models"))
 local data = require(RMW:WaitForChild("GameData"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
 local Ev: RemoteEvent = remotes:WaitForChild("Ev")
@@ -467,6 +468,7 @@ local function arc(idx: number, from: Vector3, to: Vector3, seconds: number, hei
 end
 
 local function stepTo(idx: number, fromId: string, toId: string)
+	Sfx.play("hop")
 	task.spawn(arc, idx, tilePos(fromId), tilePos(toId), TIMING.hop * 0.9, 2.2)
 end
 
@@ -537,6 +539,7 @@ local function openChestFx(nodeId: string, pos: Vector3, info)
 	end
 	local glow
 	if hinge then
+		Sfx.play("lid")
 		glow = Instance.new("PointLight")
 		glow.Color = Color3.fromHex("#ffd36b")
 		glow.Range = 16
@@ -557,6 +560,7 @@ local function openChestFx(nodeId: string, pos: Vector3, info)
 	local top = (if hinge then hinge.Position else pos + V(0, 1.5, 0))
 	burst(top + V(0, 0.5, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a"), Color3.fromHex("#ffffff") }, 70, 18)
 	if info.label then
+		Sfx.play("found")
 		floatText(top + V(0, 2, 0), info.label, Color3.fromHex("#fff6c8"), 2.6, 16)
 		if info.idx and info.idx == myIdx() then
 			ui:showBanner(`✨ You found {info.label}!`, 2.6)
@@ -641,6 +645,7 @@ local function spotlight(aIdx: number, tIdx: number, info)
 	rigCam:startCinema(t.pos, a.pos)
 	task.wait(0.6)
 	setPose(aIdx, "cast", 1)
+	Sfx.play("swish")
 	-- projectile
 	local proj = Instance.new("Part")
 	proj.Anchored = true
@@ -678,6 +683,7 @@ local function spotlight(aIdx: number, tIdx: number, info)
 		RunService.RenderStepped:Wait()
 	end
 	proj:Destroy()
+	Sfx.play(if info.blocked then "clang" elseif info.item == "cane" then "lid" else "glass")
 	local head = t.pos + V(0, 8, 0)
 	if info.blocked then
 		fx("shield", board.byId and snap.players[tIdx].node or "0")
@@ -724,6 +730,7 @@ local function duel(aIdx: number, dIdx: number, sa: number, sd: number)
 	end
 	setPose(aIdx, "cast", 1.2)
 	setPose(dIdx, "cast", 1.2)
+	Sfx.play("clang")
 	local mid = (a.pos + d.pos) / 2 + V(0, 7, 0)
 	local bolt = Instance.new("Part")
 	bolt.Anchored = true
@@ -969,6 +976,7 @@ handlers.roll = function(idx, face)
 	waitingRoll = nil
 	refreshButtons()
 	ui:showDie(face, TIMING.roll)
+	Sfx.play("dice")
 	rollDie3D(face, TIMING.roll)
 	setPose(idx, "cast", 0.7)
 end
@@ -989,6 +997,7 @@ handlers.spotlight = function(a, t, info)
 end
 handlers.finished = function(idx, place)
 	setPose(idx, "cheer", 3)
+	Sfx.play(if place == 1 then "win" else "found")
 	local pc = pieces[idx]
 	if pc then
 		burst(pc.pos + V(0, 6, 0), { Color3.fromHex("#ff5c8a"), Color3.fromHex("#ffd36b"), Color3.fromHex("#6fd8ff"), Color3.fromHex("#9dffb0") }, 160, 30)
@@ -1062,6 +1071,10 @@ ui = Ui.new({
 		Act:FireServer("roll")
 	end,
 	bag = openBag,
+	mute = function()
+		Sfx.setMuted(not Sfx.isMuted())
+		ui:setMuted(Sfx.isMuted())
+	end,
 	count = function(n)
 		Act:FireServer("count", n)
 	end,
@@ -1080,6 +1093,7 @@ ui = Ui.new({
 		Act:FireServer(if seated then "leaveSeat" else "seat")
 	end,
 })
+Sfx.startMusic()
 ui:setCamera(camMode)
 buildHazards()
 

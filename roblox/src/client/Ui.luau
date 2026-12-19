@@ -170,6 +170,17 @@ function Ui.new(handlers)
 	}, function()
 		handlers.bag()
 	end)
+	-- sound on / off, always available
+	self.mute = button({
+		Size = UDim2.fromOffset(56, 56),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 258), -- under the log
+		Text = "🔊",
+		BackgroundColor3 = PANEL,
+		Parent = gui,
+	}, function()
+		handlers.mute()
+	end)
 
 	-- modal
 	self.modal = new("Frame", {
@@ -462,6 +473,10 @@ function Ui:setRoll(visible: boolean, label: string?)
 	if label then
 		self.roll.Text = label
 	end
+end
+
+function Ui:setMuted(m: boolean)
+	self.mute.Text = if m then "🔇" else "🔊"
 end
 
 function Ui:setBag(visible: boolean, count: number)

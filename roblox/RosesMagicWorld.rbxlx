@@ -3569,6 +3569,7 @@ local Models = require(RMW:WaitForChild("Models"))
 local data = require(RMW:WaitForChild("GameData"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
 
 local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
 local Ev: RemoteEvent = remotes:WaitForChild("Ev")
@@ -4015,6 +4016,7 @@ local function arc(idx: number, from: Vector3, to: Vector3, seconds: number, hei
 end
 
 local function stepTo(idx: number, fromId: string, toId: string)
+	Sfx.play("hop")
 	task.spawn(arc, idx, tilePos(fromId), tilePos(toId), TIMING.hop * 0.9, 2.2)
 end
 
@@ -4085,6 +4087,7 @@ local function openChestFx(nodeId: string, pos: Vector3, info)
 	end
 	local glow
 	if hinge then
+		Sfx.play("lid")
 		glow = Instance.new("PointLight")
 		glow.Color = Color3.fromHex("#ffd36b")
 		glow.Range = 16
@@ -4105,6 +4108,7 @@ local function openChestFx(nodeId: string, pos: Vector3, info)
 	local top = (if hinge then hinge.Position else pos + V(0, 1.5, 0))
 	burst(top + V(0, 0.5, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a"), Color3.fromHex("#ffffff") }, 70, 18)
 	if info.label then
+		Sfx.play("found")
 		floatText(top + V(0, 2, 0), info.label, Color3.fromHex("#fff6c8"), 2.6, 16)
 		if info.idx and info.idx == myIdx() then
 			ui:showBanner(`✨ You found {info.label}!`, 2.6)
@@ -4189,6 +4193,7 @@ local function spotlight(aIdx: number, tIdx: number, info)
 	rigCam:startCinema(t.pos, a.pos)
 	task.wait(0.6)
 	setPose(aIdx, "cast", 1)
+	Sfx.play("swish")
 	-- projectile
 	local proj = Instance.new("Part")
 	proj.Anchored = true
@@ -4226,6 +4231,7 @@ local function spotlight(aIdx: number, tIdx: number, info)
 		RunService.RenderStepped:Wait()
 	end
 	proj:Destroy()
+	Sfx.play(if info.blocked then "clang" elseif info.item == "cane" then "lid" else "glass")
 	local head = t.pos + V(0, 8, 0)
 	if info.blocked then
 		fx("shield", board.byId and snap.players[tIdx].node or "0")
@@ -4272,6 +4278,7 @@ local function duel(aIdx: number, dIdx: number, sa: number, sd: number)
 	end
 	setPose(aIdx, "cast", 1.2)
 	setPose(dIdx, "cast", 1.2)
+	Sfx.play("clang")
 	local mid = (a.pos + d.pos) / 2 + V(0, 7, 0)
 	local bolt = Instance.new("Part")
 	bolt.Anchored = true
@@ -4517,6 +4524,7 @@ handlers.roll = function(idx, face)
 	waitingRoll = nil
 	refreshButtons()
 	ui:showDie(face, TIMING.roll)
+	Sfx.play("dice")
 	rollDie3D(face, TIMING.roll)
 	setPose(idx, "cast", 0.7)
 end
@@ -4537,6 +4545,7 @@ handlers.spotlight = function(a, t, info)
 end
 handlers.finished = function(idx, place)
 	setPose(idx, "cheer", 3)
+	Sfx.play(if place == 1 then "win" else "found")
 	local pc = pieces[idx]
 	if pc then
 		burst(pc.pos + V(0, 6, 0), { Color3.fromHex("#ff5c8a"), Color3.fromHex("#ffd36b"), Color3.fromHex("#6fd8ff"), Color3.fromHex("#9dffb0") }, 160, 30)
@@ -4610,6 +4619,10 @@ ui = Ui.new({
 		Act:FireServer("roll")
 	end,
 	bag = openBag,
+	mute = function()
+		Sfx.setMuted(not Sfx.isMuted())
+		ui:setMuted(Sfx.isMuted())
+	end,
 	count = function(n)
 		Act:FireServer("count", n)
 	end,
@@ -4628,6 +4641,7 @@ ui = Ui.new({
 		Act:FireServer(if seated then "leaveSeat" else "seat")
 	end,
 })
+Sfx.startMusic()
 ui:setCamera(camMode)
 buildHazards()
 
@@ -4726,6 +4740,121 @@ Act:FireServer("hello")
           </Properties>
         </Item>
         <Item class="ModuleScript" referent="18">
+          <Properties>
+            <string name="Name">Sfx</string>
+            <string name="Source"><![CDATA[-- Music and sound effects, played on this player's own speakers (2D).
+-- All sounds are free, Roblox-licensed audio from the Creator Store
+-- (APM Music and Pro Sound Effects).
+local SoundService = game:GetService("SoundService")
+
+local Sfx = {}
+
+local IDS = {
+	music = { 1841593944, 1841594035 }, -- Enchanted Kingdom, Mischievous Elves (APM Music)
+	dice = 9114073627, -- dice rolling
+	hop = 9120972444, -- soft whoosh, sped up
+	lid = 9120887201, -- wooden thunk of the chest lid
+	found = 1839881844, -- short happy jingle
+	glass = 9114591515, -- potion bottle bursts
+	swish = 9120972321, -- cane swing
+	clang = 9119072660, -- swords clash
+	win = 1836473422, -- victory fanfare
+}
+
+local VOLUME = { dice = 0.8, hop = 0.18, lid = 0.7, found = 0.55, glass = 0.45, swish = 0.7, clang = 0.6, win = 0.7 }
+local SPEED = { hop = 1.6 }
+
+local folder = Instance.new("Folder")
+folder.Name = "RMWAudio"
+local out = Instance.new("AudioDeviceOutput")
+out.Parent = folder
+folder.Parent = SoundService
+
+local muted = false
+local pools = {}
+
+local function newPlayer(id: number, volume: number, speed: number?)
+	local p = Instance.new("AudioPlayer")
+	p.Asset = "rbxassetid://" .. id
+	p.Volume = volume
+	p.PlaybackSpeed = speed or 1
+	p.Parent = folder
+	local w = Instance.new("Wire")
+	w.SourceInstance = p
+	w.TargetInstance = out
+	w.Parent = p
+	return p
+end
+
+for key, id in IDS do
+	if key ~= "music" then
+		pools[key] = { i = 0 }
+		for n = 1, 3 do
+			pools[key][n] = newPlayer(id, VOLUME[key] or 0.6, SPEED[key])
+		end
+	end
+end
+
+-- background music: the tracks take turns, looping forever
+local music = {}
+for n, id in IDS.music do
+	music[n] = newPlayer(id, 0.22)
+end
+local track = 1
+local function playTrack()
+	if muted then
+		return
+	end
+	music[track].TimePosition = 0
+	music[track]:Play()
+end
+for n, p in music do
+	p.Ended:Connect(function()
+		if n == track then
+			track = track % #music + 1
+			playTrack()
+		end
+	end)
+end
+
+function Sfx.startMusic()
+	if not music[track].IsPlaying then
+		playTrack()
+	end
+end
+
+function Sfx.play(key: string)
+	local pool = pools[key]
+	if muted or not pool then
+		return
+	end
+	pool.i = pool.i % 3 + 1
+	local p = pool[pool.i]
+	p:Stop()
+	p.TimePosition = 0
+	p:Play()
+end
+
+function Sfx.setMuted(m: boolean)
+	muted = m
+	if m then
+		for _, p in music do
+			p:Stop()
+		end
+	else
+		playTrack()
+	end
+end
+
+function Sfx.isMuted(): boolean
+	return muted
+end
+
+return Sfx
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="19">
           <Properties>
             <string name="Name">Ui</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -4899,6 +5028,17 @@ function Ui.new(handlers)
 		Parent = gui,
 	}, function()
 		handlers.bag()
+	end)
+	-- sound on / off, always available
+	self.mute = button({
+		Size = UDim2.fromOffset(56, 56),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -10, 0, 258), -- under the log
+		Text = "🔊",
+		BackgroundColor3 = PANEL,
+		Parent = gui,
+	}, function()
+		handlers.mute()
 	end)
 
 	-- modal
@@ -5194,6 +5334,10 @@ function Ui:setRoll(visible: boolean, label: string?)
 	end
 end
 
+function Ui:setMuted(m: boolean)
+	self.mute.Text = if m then "🔇" else "🔊"
+end
+
 function Ui:setBag(visible: boolean, count: number)
 	self.bag.Visible = visible
 	self.bag.Text = `🎒 {count}`
@@ -5219,7 +5363,7 @@ return Ui
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="19">
+  <Item class="Workspace" referent="20">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>
