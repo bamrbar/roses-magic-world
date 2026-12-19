@@ -69,9 +69,9 @@ tiers are rarer. Players in the back half of the race get +1 tier from chests (c
 | Item | When | Effect |
 |---|---|---|
 | 🗡️ Sword | Automatic | Spent to beat animals (each animal needs a set number) and counted in duels |
-| 🧪 Potion (Fire, Sleep, Pepper; tier 1-5) | Any time | Target a rival within 5 tiles: they lose turns equal to the tier. 🔥 Fire: just skips. 💤 Sleep: wakes early if hit by a cane or a duel. 🌶️ Pepper: also can't use items while sneezing |
+| 🧪 Potion (Fire, Sleep, Pepper; tier 1-5) | Any time | Target any rival not on a safe tile (start or checkpoint): they lose turns equal to the tier. 🔥 Fire: just skips. 💤 Sleep: wakes early if hit by a cane or a duel. 🌶️ Pepper: also can't use items while sneezing |
 | 🪽 Wings (tier 1-5) | Before rolling | Fly forward to the 1st to 5th Safe Checkpoint ahead on the road. Replaces your roll. Never flies past checkpoint 90 |
-| 🦯 Cane (tier 1-5) | Any time | Knock a rival within 10 tiles back 5 / 6 / 7 / 8 / 10 tiles |
+| 🦯 Cane (tier 1-5) | Any time | Knock any rival not on a safe tile back 5 / 6 / 7 / 8 / 10 tiles |
 | 👢 Magic Boots (tier 1-5) | Before rolling | Next roll is multiplied x2 / x2 / x3 / x4 / x5 |
 | 👑 Crown Shield | Any time | Active for 10 steps of your own movement. Absorbs the next bad thing (potion, cane, animal, duel loss, trap, slow), then disappears. If you have one in your bag when something bad is about to hit you, you are asked if you want to raise it right then |
 | 🪤 Hidden Trap | Before rolling | Placed on your tile (not a safe tile). The next rival who stops there is tripped and loses 1 turn |

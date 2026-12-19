@@ -149,9 +149,9 @@ export async function openBag(game, p, onUsed) {
 export function describeItem(game, it) {
   const d = game.data.items;
   switch (it.type) {
-    case 'potion': return `Rival within ${d.potion.range} tiles loses ${it.tier} turn${it.tier > 1 ? 's' : ''}. ${game.data.potionKinds[it.kind].note}`;
+    case 'potion': return `Any rival (not on a safe tile) loses ${it.tier} turn${it.tier > 1 ? 's' : ''}. ${game.data.potionKinds[it.kind].note}`;
     case 'wings': return `Fly to the ${['', '1st', '2nd', '3rd', '4th', '5th'][it.tier]} checkpoint ahead (replaces your roll).`;
-    case 'cane': return `Knock a rival within ${d.cane.range} tiles back ${d.cane.knockback[it.tier - 1]} tiles.`;
+    case 'cane': return `Knock any rival (not on a safe tile) back ${d.cane.knockback[it.tier - 1]} tiles.`;
     case 'boots': return `Next roll x${d.boots.multiplier[it.tier - 1]}.`;
     case 'shield': return `Blocks the next bad thing for ${d.shield.steps} steps.`;
     case 'trap': return 'Hide it here: the next rival to stop here loses a turn.';

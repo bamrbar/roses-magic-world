@@ -696,7 +696,7 @@ function Engine:checkItem(p, k)
 	if it.type == "potion" or it.type == "cane" then
 		local targets = self:rivalsInRange(p, def.range)
 		if #targets == 0 then
-			return { ok = false, reason = `No rival within {def.range} tiles (rivals on Safe Checkpoints can't be targeted).` }
+			return { ok = false, reason = "No rival can be targeted right now: rivals on the start or a Safe Checkpoint are protected." }
 		end
 		return { ok = true, targets = targets }
 	end

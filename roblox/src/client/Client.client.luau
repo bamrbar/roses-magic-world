@@ -800,7 +800,7 @@ local function openBag()
 					})
 				end
 			end
-			local body = if any then "Who gets it? The camera flies over to show what happens." else `Nobody is close enough right now. This item reaches {range} tiles. Try again when a rival is nearer.`
+			local body = if any then "Who gets it? The camera flies over to show what happens." else "Nobody can be hit right now: rivals on the start or a Safe Checkpoint are protected."
 			ui:ask(`{itemName(it)}`, body, targets, function(tid)
 				Act:FireServer("use", k, tonumber(tid))
 			end, "Cancel")

@@ -484,7 +484,7 @@ export class Game {
     }
     if (it.type === 'potion' || it.type === 'cane') {
       const targets = this.rivalsInRange(p, def.range);
-      if (!targets.length) return { ok: false, reason: `No rival within ${def.range} tiles (rivals on Safe Checkpoints can't be targeted).` };
+      if (!targets.length) return { ok: false, reason: 'No rival can be targeted right now: rivals on the start or a Safe Checkpoint are protected.' };
       return { ok: true, targets };
     }
     if (it.type === 'trap') {
