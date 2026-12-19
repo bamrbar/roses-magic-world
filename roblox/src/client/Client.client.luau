@@ -499,11 +499,91 @@ local function teleport(idx: number, fromId: string, toId: string, how: string)
 	end
 end
 
+-- A chest on a tile: the lid swings open, light and sparkles burst out,
+-- and the item rises out of it with its name.
+local chestBusy = {}
+local function openChestFx(nodeId: string, pos: Vector3, info)
+	info = info or {}
+	local tile = island:FindFirstChild("Tiles") and island.Tiles:FindFirstChild("Tile_" .. nodeId)
+	local model = tile and tile:FindFirstChild("Chest", true)
+	local lid = {}
+	local hinge
+	if model and info.open and not chestBusy[model] then
+		chestBusy[model] = true
+		local base
+		for _, p in model:GetChildren() do
+			if p:IsA("BasePart") then
+				if math.abs(p.Size.Y - 1.4) < 0.01 and p.Shape == Enum.PartType.Block then
+					base = p
+				else
+					table.insert(lid, { part = p, cf = p.CFrame })
+				end
+			end
+		end
+		if base then
+			hinge = base.CFrame * CF(0, 0.7, 0.8)
+		else
+			lid = {}
+		end
+	end
+	local function setLid(a: number)
+		if not hinge then
+			return
+		end
+		local rot = hinge * CFrame.Angles(a, 0, 0) * hinge:Inverse()
+		for _, l in lid do
+			l.part.CFrame = rot * l.cf
+		end
+	end
+	local glow
+	if hinge then
+		glow = Instance.new("PointLight")
+		glow.Color = Color3.fromHex("#ffd36b")
+		glow.Range = 16
+		glow.Brightness = 0
+		glow.Parent = lid[1].part
+		local t0 = os.clock()
+		while true do
+			local k = math.min(1, (os.clock() - t0) / 0.45)
+			local e = 1 - (1 - k) ^ 3
+			setLid(e * 1.9 + math.sin(k * math.pi) * 0.15)
+			glow.Brightness = e * 3
+			if k >= 1 then
+				break
+			end
+			task.wait()
+		end
+	end
+	local top = (if hinge then hinge.Position else pos + V(0, 1.5, 0))
+	burst(top + V(0, 0.5, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a"), Color3.fromHex("#ffffff") }, 70, 18)
+	if info.label then
+		floatText(top + V(0, 2, 0), info.label, Color3.fromHex("#fff6c8"), 2.6, 16)
+		if info.idx and info.idx == myIdx() then
+			ui:showBanner(`✨ You found {info.label}!`, 2.6)
+		end
+	end
+	if hinge then
+		task.wait(2.4)
+		local t0 = os.clock()
+		while true do
+			local k = math.min(1, (os.clock() - t0) / 0.35)
+			setLid((1 - k) * 1.9)
+			glow.Brightness = (1 - k) * 3
+			if k >= 1 then
+				break
+			end
+			task.wait()
+		end
+		setLid(0)
+		glow:Destroy()
+		chestBusy[model] = nil
+	end
+end
+
 local function fx(kind: string, nodeId: string, extra)
 	local pos = tilePos(nodeId)
 	if kind == "chest" then
-		burst(pos + V(0, 2, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a") }, 50, 16)
-		floatText(pos + V(0, 6, 0), "✨", nil, 1.2, 4)
+		task.spawn(openChestFx, nodeId, pos, extra)
 	elseif kind == "hazard" then
 		local h = hazardRigs[nodeId]
 		if h then
