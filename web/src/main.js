@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Toon } from './toon.js';
 import data from '../../shared/game-data.json';
 import { buildBoard } from './layout.js';
 import { Game } from './engine.js';
@@ -44,12 +45,16 @@ rig.setView('board', true);
 // ?lite in the address turns it off for slow devices.
 const LITE = new URLSearchParams(location.search).has('lite');
 let composer = null, bloom = null;
+// Cartoon style: painted colours, ink outlines, paper. The 🎨 button switches it.
+const toon = new Toon(world.scene);
 if (!LITE) {
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  target.depthTexture = new THREE.DepthTexture(1, 1); // the cartoon ink lines read depth
   composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(world.scene, rig.camera));
+  composer.addPass(toon.makePass(rig.camera));
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.4, 3.2);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -114,6 +119,7 @@ function frame() {
   }
   rig.update(dt);
   world.update(dt, rig.camera, rig.focus);
+  toon.update(rig.camera);
   if (composer) {
     composer.passes[0].camera = rig.camera; // map view swaps cameras
     composer.render(dt);
@@ -307,6 +313,16 @@ $('#btn-bag').addEventListener('click', () => {
   if (p) ui.openBag(game, p, afterItem);
 });
 $('#btn-help').addEventListener('click', () => ui.showModal('How to play', ui.rulesHTML(data), [{ id: 'ok', label: 'Got it!', primary: true }], { dismissable: true }));
+// 🎨 picture style: cartoon (hand-drawn) or realistic; ?style=toon / ?style=real in the address also works
+const styleParam = new URLSearchParams(location.search).get('style');
+function setStyle(s) {
+  toon.setEnabled(s === 'toon');
+  document.body.classList.toggle('toon', s === 'toon');
+  $('#btn-style').title = s === 'toon' ? 'Picture style: Cartoon (tap for Realistic)' : 'Picture style: Realistic (tap for Cartoon)';
+  store.set('rmw-style', s);
+}
+setStyle(styleParam === 'toon' || styleParam === 'real' ? styleParam : store.get('rmw-style') || 'real');
+$('#btn-style').addEventListener('click', () => setStyle(toon.enabled ? 'real' : 'toon'));
 $('#btn-sound').textContent = isMuted() ? '🔇' : '🔊';
 $('#btn-sound').addEventListener('click', () => { unlockAudio(); $('#btn-sound').textContent = toggleMute() ? '🔇' : '🔊'; });
 window.addEventListener('keydown', (e) => {

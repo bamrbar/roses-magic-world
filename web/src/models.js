@@ -732,7 +732,9 @@ export function bushGeometry(seed = 1) {
 
 export function leafMaterial(color = '#4f8a3a') {
   const lt = leafTexture();
-  return std({ color, map: lt.map, normalMap: lt.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9, flatShading: false });
+  const m = std({ color, map: lt.map, normalMap: lt.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9, flatShading: false });
+  m.userData.toonLift = 1.8; // leaves are dark green: the cartoon style paints them brighter
+  return m;
 }
 export function barkMaterial() {
   const b = barkTextures();
