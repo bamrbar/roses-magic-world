@@ -38,6 +38,7 @@ function toToon(m) {
   // painted colours are a touch brighter and richer than real ones
   if (t.color) t.color.offsetHSL(0, 0.06, 0.02);
   if (m.userData.toonLift) t.color.multiplyScalar(m.userData.toonLift);
+  if (m.userData.toonTint) t.color.multiply(new THREE.Color(m.userData.toonTint));
   if (m.onBeforeCompile) { t.onBeforeCompile = m.onBeforeCompile; t.customProgramCacheKey = m.customProgramCacheKey; }
   t.userData.toonOf = m;
   toonCache.set(m, t);
@@ -87,7 +88,7 @@ const inkShader = {
       float frame = floor(time * 4.0);
       vec2 wob = (vec2(noise(vUv * 90.0 + frame * 7.1), noise(vUv * 90.0 + 31.0 + frame * 3.7)) - 0.5) * 2.2 / resolution;
       vec2 uv = vUv + wob;
-      vec2 o = px * 1.8 / resolution;
+      vec2 o = px * 2.3 / resolution;
 
       float zc = viewZ(uv);
       float zl = viewZ(uv - vec2(o.x, 0.0)), zr = viewZ(uv + vec2(o.x, 0.0));
@@ -120,8 +121,12 @@ const inkShader = {
       float ink = clamp(max(edgeDepth, edgeCol) * fade * pressure, 0.0, 1.0);
 
       // ink takes a deep shade of the colour under it, not flat black
-      vec3 inkCol = c * 0.18 + vec3(0.05, 0.03, 0.08);
-      c = mix(c, inkCol, ink * 0.9);
+      vec3 inkCol = c * 0.12 + vec3(0.06, 0.035, 0.05);
+      c = mix(c, inkCol, ink * 0.95);
+      // painted night grade: shadows lean blue-grey, lit places lean warm
+      float lg = lum(c);
+      c *= mix(vec3(0.78, 0.84, 1.08), vec3(1.08, 0.98, 0.86), smoothstep(0.15, 0.7, lg));
+      c = mix(vec3(lum(c)), c, 0.9);
 
       // paper: fine grain plus soft fibres, and slightly warm
       vec2 pp = vUv * resolution / px;
@@ -168,7 +173,7 @@ export class Toon {
     this.pass = null;
     this.tick = 0;
     // toon materials ignore the sky's reflected light, so add soft fill light to keep shadows colourful
-    this.fill = new THREE.HemisphereLight('#fff4e0', '#7fa86a', 1.6);
+    this.fill = new THREE.HemisphereLight('#c8d0ff', '#4a5a5a', 1.4);
     this.fill.visible = false;
     scene.add(this.fill);
   }

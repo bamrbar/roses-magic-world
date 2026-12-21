@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { grassTextures, dirtTextures, stoneTextures, barkTextures, waterNormals } from './textures.js';
 import { makeWizard, makeCat, makeCroc, makeSnake, makeSpider, makeTrap, makeDragon, treeGeometries, pineGeometries, bushGeometry, leafMaterial, barkMaterial, mergeGeos } from './models.js';
+import { buildFestival, duskSky } from './festival.js';
 
 const TILE_Y = 0.42; // top of a tile
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -126,10 +127,31 @@ export class World {
     this.buildRoads();
     this.buildTiles();
     this.buildLandmarks();
+    this.festival = buildFestival(this); // storybook-style night fair (hidden in the realistic look)
+    this.scene.add(this.festival);
     this.buildDecor();
     this.buildWeather();
     this.buildSkyLife();
     this.buildAmbience();
+  }
+
+  // Storybook look: a painted night festival. Dusk sky, cool moonlight, warm lanterns.
+  setStory(on) {
+    this.story = on;
+    this.festival.visible = on;
+    this.sky.visible = !on;
+    if (on) {
+      if (!this.duskTex) { this.duskTex = duskSky(); this.duskTex.mapping = THREE.EquirectangularReflectionMapping; }
+      this.scene.background = this.duskTex;
+      this.fogBase.set('#2c3248');
+      this.sun.color.set('#b4c2ff');
+      this.hemi.color.set('#8796c8'); this.hemi.groundColor.set('#2a2d3a');
+    } else {
+      this.scene.background = null;
+      this.fogBase.set('#c9d6e3');
+      this.sun.color.set('#fff0d8');
+      this.hemi.color.set('#cfe3ff'); this.hemi.groundColor.set('#3a4a24');
+    }
   }
 
   tilePos(id, out = new THREE.Vector3()) {
@@ -221,12 +243,14 @@ export class World {
     grassGeo.computeVertexNormals();
     const gt = grassTextures(1);
     const island = new THREE.Mesh(grassGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 1 }));
+    island.material.userData.toonTint = '#a2b4c2'; // storybook night: blue-grey painted ground
     island.position.y = -1.25;
     island.receiveShadow = true;
     this.scene.add(island);
 
     // beach and sea floor seen through shallow water
     const sand = new THREE.Mesh(new THREE.CircleGeometry(R * 1.45, 64), new THREE.MeshStandardMaterial({ color: '#d9c59a', roughness: 1 }));
+    sand.material.userData.toonTint = '#8e96a8';
     sand.rotation.x = -Math.PI / 2;
     sand.position.set(this.center.x, -3.2, this.center.z);
     this.scene.add(sand);
@@ -1482,12 +1506,15 @@ export class World {
       if (focus) { this.rain.position.x = focus.x; this.rain.position.z = focus.z; }
     }
     const r = this.rainAmount;
-    this.scene.fog.near = 110 - r * 60;
-    this.scene.fog.far = 420 - r * 260;
+    this.scene.fog.near = (110 - r * 60) * (this.story ? 0.6 : 1);
+    this.scene.fog.far = (420 - r * 260) * (this.story ? 0.7 : 1);
     this.scene.fog.color.copy(this.fogBase).lerp(new THREE.Color('#6f7886'), r);
-    this.sun.intensity = 3.2 - r * 2.2;
-    this.hemi.intensity = 0.45 + r * 0.3;
-    this.scene.environmentIntensity = 0.45 - r * 0.2;
+    const night = this.story ? 1 : 0;
+    this.sun.intensity = (3.2 - r * 2.2) * (night ? 0.6 : 1);
+    this.hemi.intensity = (0.45 + r * 0.3) * (night ? 2.4 : 1);
+    this.fill.intensity = night ? 1.6 : 0.9;
+    this.scene.environmentIntensity = (0.45 - r * 0.2) * (night ? 0.3 : 1);
+    if (night && this.festival.userData.update) this.festival.userData.update(dt);
     this.sky.material.uniforms.turbidity.value = 5 + r * 15;
     this.sky.material.uniforms.rayleigh.value = 1.4 + r * 2;
     for (const s of this.fogSheets) s.material.opacity = this.fogAmount * (0.55 + Math.sin(t + s.position.x) * 0.15);

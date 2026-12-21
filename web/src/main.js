@@ -317,11 +317,12 @@ $('#btn-help').addEventListener('click', () => ui.showModal('How to play', ui.ru
 const styleParam = new URLSearchParams(location.search).get('style');
 function setStyle(s) {
   toon.setEnabled(s === 'toon');
+  world.setStory(s === 'toon');
   document.body.classList.toggle('toon', s === 'toon');
   $('#btn-style').title = s === 'toon' ? 'Picture style: Cartoon (tap for Realistic)' : 'Picture style: Realistic (tap for Cartoon)';
   store.set('rmw-style', s);
 }
-setStyle(styleParam === 'toon' || styleParam === 'real' ? styleParam : store.get('rmw-style') || 'real');
+setStyle(styleParam === 'toon' || styleParam === 'real' ? styleParam : store.get('rmw-style') || 'toon');
 $('#btn-style').addEventListener('click', () => setStyle(toon.enabled ? 'real' : 'toon'));
 $('#btn-sound').textContent = isMuted() ? '🔇' : '🔊';
 $('#btn-sound').addEventListener('click', () => { unlockAudio(); $('#btn-sound').textContent = toggleMute() ? '🔇' : '🔊'; });
