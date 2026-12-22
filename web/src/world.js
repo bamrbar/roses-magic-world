@@ -752,6 +752,7 @@ export class World {
     gate.position.set(s.x - 0.2, 0, s.z);
     gate.rotation.y = -s.heading;
     this.scene.add(gate);
+    this.startGate = gate;
 
     // Rose's Castle at the finish
     const f = this.board.byId.get(this.board.finishId);
@@ -1542,7 +1543,7 @@ export class World {
     this.hemi.intensity = (0.45 + r * 0.3) * (night ? 2.4 : 1);
     this.fill.intensity = night ? 1.6 : 0.9;
     this.scene.environmentIntensity = (0.45 - r * 0.2) * (night ? 0.3 : 1);
-    if (night && this.festival.userData.update) this.festival.userData.update(dt);
+    if (night && this.festival.userData.update) this.festival.userData.update(dt, camera);
     this.sky.material.uniforms.turbidity.value = 5 + r * 15;
     this.sky.material.uniforms.rayleigh.value = 1.4 + r * 2;
     for (const s of this.fogSheets) s.material.opacity = this.fogAmount * (0.55 + Math.sin(t + s.position.x) * 0.15);

@@ -145,6 +145,8 @@ export function buildFestival(world) {
   }
 
   // a sagging string of paper lanterns (with a star in the middle) between two striped poles
+  const strings = [];
+  const _s = new THREE.Vector3(), _c = new THREE.Vector3();
   function lanternLine(a, b) {
     const H = 4.8;
     for (const p of [a, b]) {
@@ -154,11 +156,16 @@ export function buildFestival(world) {
     }
     const mid = a.clone().lerp(b, 0.5); mid.y = H - 0.9;
     const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, H - 0.1, a.z), mid, new THREE.Vector3(b.x, H - 0.1, b.z));
-    mesh(new THREE.TubeGeometry(curve, 24, 0.025, 5), mats.rope);
+    // the rope and its lanterns hide when the camera comes close, so they never block the view
+    const line = new THREE.Group();
+    group.add(line);
+    line.userData = { a: a.clone(), b: b.clone() };
+    strings.push(line);
+    mesh(new THREE.TubeGeometry(curve, 24, 0.025, 5), mats.rope, 0, 0, 0, line);
     const n = 5;
     for (let i = 1; i <= n; i++) {
       const p = curve.getPoint(i / (n + 1));
-      paperLantern(group, p.x, p.y - 0.4, p.z, mats.lanterns[i % 3], 0.8);
+      paperLantern(line, p.x, p.y - 0.4, p.z, mats.lanterns[i % 3], 0.8);
     }
     lights.push(new THREE.Vector3(mid.x, H - 1.2, mid.z));
   }
@@ -312,7 +319,17 @@ export function buildFestival(world) {
   }
   group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   group.visible = false;
-  group.userData.update = (dt) => {
+  group.userData.update = (dt, camera) => {
+    if (camera) {
+      for (const l of strings) {
+        const { a, b } = l.userData;
+        _c.set(camera.position.x, 0, camera.position.z);
+        _s.set(b.x - a.x, 0, b.z - a.z);
+        const k = THREE.MathUtils.clamp(((_c.x - a.x) * _s.x + (_c.z - a.z) * _s.z) / Math.max(1e-6, _s.lengthSq()), 0, 1);
+        const dx = _c.x - (a.x + _s.x * k), dz = _c.z - (a.z + _s.z * k);
+        l.visible = !(camera.position.y < 8 && dx * dx + dz * dz < 16);
+      }
+    }
     for (const b of bubbles) {
       b.t += dt;
       const k = (b.t % 1.8) / 1.8;

@@ -117,6 +117,8 @@ export async function placeArt(world) {
 const CREATURE = { bobcat: 'animal-bobcat', snake: 'animal-snake', crocodile: 'animal-crocodile', panther: 'animal-panther', jaguar: 'animal-panther', lion: 'animal-lion', spider: 'animal-spider' };
 const CREATURE_H = { 'animal-lion': 3.2, 'animal-spider': 3.2, 'animal-crocodile': 2.4, 'animal-panther': 2.4 };
 const MAGES = ['rose', 'teal', 'sunny', 'violet'];
+// picture heights (each canvas is square with the feet 24 px above the bottom edge)
+const MAGE_H = { rose: 2.3, teal: 2.45, sunny: 2.3, violet: 2.15 };
 const POSES = ['idle', 'hop', 'cast', 'sleep', 'hit', 'back'];
 let charTex = null;
 
@@ -194,7 +196,23 @@ export function artFrame(world, camera, t) {
     if (!pc) continue;
     const name = MAGES[pc.player.idx % 4];
     if (!charTex[`mage-${name}-idle`]) continue;
-    const a = dress(pc.holder, pc.model, charTex[`mage-${name}-idle`], 2.1);
+    const idle = charTex[`mage-${name}-idle`];
+    const fresh = !pc.holder.userData.art;
+    const a = dress(pc.holder, pc.model, idle, MAGE_H[name]);
+    if (fresh) {
+      a.sprite.center.set(0.5, 24 / idle.image.height);
+      if (name === 'violet') {
+        // a soft glow around the floating crescent moon
+        const glow = new THREE.PointLight('#ffe9a8', 4, 5, 1.6);
+        glow.position.set(0, a.h * 1.05, 0.2);
+        pc.holder.add(glow);
+        a.glow = glow;
+      }
+    }
+    if (a.glow) a.glow.visible = on;
+    // the painted dragon gate stands in for the 3D arch, which would block the follow camera at the start
+    if (world.startGate && world.artTex?.['prop-dragon-gate']) world.startGate.visible = !on;
+    pc.status.position.y = on ? a.h + 0.5 : 2.75;
     a.sprite.visible = on;
     pc.model.visible = !on;
     if (!on) continue;
@@ -215,6 +233,13 @@ export function artFrame(world, camera, t) {
     // squash and stretch: a springy hop and a slow sleepy breath
     const k = pc.hopping ? 1 + Math.abs(Math.sin(t * 9)) * 0.08 : 1 + Math.sin(t * (p === 'sleep' ? 1.5 : 2.6) + pc.player.idx) * 0.025;
     const w = (a.h * tex.image.width) / tex.image.height;
-    a.sprite.scale.set(w / Math.sqrt(k), a.h * k, 1);
+    // the casting pictures face left: mirror them when the magician faces right on screen
+    let flip = 1;
+    if (p === 'cast' && camera) {
+      pc.model.getWorldDirection(_f);
+      _v.setFromMatrixColumn(camera.matrixWorld, 0);
+      if (_f.dot(_v) > 0) flip = -1;
+    }
+    a.sprite.scale.set((flip * w) / Math.sqrt(k), a.h * k, 1);
   }
 }
