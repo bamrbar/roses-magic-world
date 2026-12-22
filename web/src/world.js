@@ -623,7 +623,7 @@ export class World {
     // sword badge so players can see what it takes
     const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(`${h.swords}🗡️`, { bg: 'rgba(40,20,20,0.85)', fg: '#ffe0e0' }), depthTest: true }));
     badge.scale.setScalar(1.1);
-    badge.position.set(spot.x, kind === 'spider' ? 4.6 : 3.0, spot.z);
+    badge.position.set(spot.x, { spider: 4.6, lion: 4.1, crocodile: 3.3, panther: 3.3 }[kind] || 3.0, spot.z);
     this.scene.add(badge);
     this.spin.push({ obj: badge, bob: 0.12, base: badge.position.y, phase: n.x });
     // red warning ring on the tile
