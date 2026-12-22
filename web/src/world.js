@@ -5,7 +5,7 @@ import { grassTextures, dirtTextures, stoneTextures, barkTextures, waterNormals 
 import { makeWizard, makeCat, makeCroc, makeSnake, makeSpider, makeTrap, makeDragon, treeGeometries, pineGeometries, bushGeometry, leafMaterial, barkMaterial, mergeGeos } from './models.js';
 import { buildFestival, duskSky } from './festival.js';
 import { makeItem, makeChest } from './items3d.js';
-import { placeArt } from './art.js';
+import { placeArt, billboard, itemKey } from './art.js';
 
 const TILE_Y = 0.42; // top of a tile
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -142,6 +142,11 @@ export class World {
   setStory(on) {
     this.story = on;
     this.festival.visible = on;
+    for (const ch of (this.chests || new Map()).values()) {
+      const s = ch.userData.sprite;
+      if (!s) continue;
+      for (const c of ch.children) c.visible = c === s ? on : !on;
+    }
     this.sky.visible = !on;
     if (on) {
       if (!this.duskTex) { this.duskTex = duskSky(); this.duskTex.mapping = THREE.EquirectangularReflectionMapping; }
@@ -678,9 +683,13 @@ export class World {
     const p = this.tilePos(nodeId);
     const chest = this.chests && this.chests.get(nodeId);
     const from = chest ? chest.position.clone().setY(TILE_Y + 0.4) : p.clone().setY(TILE_Y + 0.9);
-    if (chest) this.tween(0.35, (k) => { chest.userData.hinge.rotation.x = -k * 1.9; });
-    if (!info || !info.item) return;
-    const it = makeItem(info.item, info.kind);
+    const art = this.story && this.artTex ? this.artTex : {};
+    const spr = chest && chest.userData.sprite && chest.userData.sprite.visible ? chest.userData.sprite : null;
+    if (spr && art['item-chest-open']) spr.material.map = art['item-chest-open'];
+    else if (chest) this.tween(0.35, (k) => { chest.userData.hinge.rotation.x = -k * 1.9; });
+    if (!info || !info.item) { if (spr) setTimeout(() => { spr.material.map = art['item-chest']; }, 1500); return; }
+    const pic = art[itemKey(info.item, info.kind)];
+    const it = pic ? new THREE.Group().add(billboard(pic, 1.1)) : makeItem(info.item, info.kind);
     const light = new THREE.PointLight('#ffe9a8', 6, 4);
     it.add(light);
     this.scene.add(it);
@@ -692,7 +701,8 @@ export class World {
     await new Promise((r) => setTimeout(r, 700));
     await this.tween(0.35, (k) => { it.scale.setScalar(1.2 * (1 - k) + 0.01); });
     this.scene.remove(it);
-    if (chest) this.tween(0.4, (k) => { chest.userData.hinge.rotation.x = -1.9 * (1 - k); });
+    if (spr) spr.material.map = art['item-chest'];
+    else if (chest) this.tween(0.4, (k) => { chest.userData.hinge.rotation.x = -1.9 * (1 - k); });
   }
 
   addSignpost(n) {
@@ -1318,7 +1328,8 @@ export class World {
     }
     const potionColor = { fire: '#ff5a1f', sleep: '#6f8bff', pepper: '#ff2244' }[info.kind] || '#ffd54a';
     const proj = new THREE.Group();
-    proj.add(makeItem(info.item, info.kind));
+    const pic = this.story && this.artTex && this.artTex[itemKey(info.item, info.kind)];
+    proj.add(pic ? billboard(pic, 1.0) : makeItem(info.item, info.kind));
     proj.add(new THREE.PointLight(potionColor, 4, 5));
     this.scene.add(proj);
     await this.tween(0.85, (k) => {
