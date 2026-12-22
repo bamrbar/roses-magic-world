@@ -5,6 +5,7 @@ import { grassTextures, dirtTextures, stoneTextures, barkTextures, waterNormals 
 import { makeWizard, makeCat, makeCroc, makeSnake, makeSpider, makeTrap, makeDragon, treeGeometries, pineGeometries, bushGeometry, leafMaterial, barkMaterial, mergeGeos } from './models.js';
 import { buildFestival, duskSky } from './festival.js';
 import { makeItem, makeChest } from './items3d.js';
+import { placeArt } from './art.js';
 
 const TILE_Y = 0.42; // top of a tile
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -130,6 +131,7 @@ export class World {
     this.buildLandmarks();
     this.festival = buildFestival(this); // storybook-style night fair (hidden in the realistic look)
     this.scene.add(this.festival);
+    placeArt(this).then((n) => { if (n) console.log(`festival art: ${n} pictures`); });
     this.buildDecor();
     this.buildWeather();
     this.buildSkyLife();
@@ -665,6 +667,7 @@ export class World {
     const it = makeItem(n.item, 'fire');
     it.scale.setScalar(0.75);
     g.add(it);
+    (this.tileItems ||= []).push({ g, model: it, type: n.item });
     g.position.set(n.x, TILE_Y + 0.9, n.z);
     this.scene.add(g);
     this.spin.push({ obj: g, rotY: 1.2, bob: 0.15, base: g.position.y, phase: n.x });
