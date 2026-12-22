@@ -107,7 +107,8 @@ const inkShader = {
       float L = max(lum(avg), 1e-3);
       float Lq = (floor(L * 7.0) + smoothstep(0.35, 0.65, fract(L * 7.0))) / 7.0;
       Lq = max(Lq, L * 0.8); // never crush dark colours to black
-      c = mix(avg * (Lq / L), c, 0.25);
+      // keep every pixel's own detail sharp; only its brightness is snapped to paint bands
+      c = c * mix(1.0, Lq / L, 0.7);
       // a touch more saturated, like poster paint
       c = mix(vec3(lum(c)), c, 1.18);
       float ll = lum(texture2D(tDiffuse, uv - vec2(o.x, 0.0)).rgb), lr = lum(texture2D(tDiffuse, uv + vec2(o.x, 0.0)).rgb);
