@@ -320,9 +320,9 @@ function setStyle(s) {
   world.setStory(s === 'toon');
   document.body.classList.toggle('toon', s === 'toon');
   $('#btn-style').title = s === 'toon' ? 'Picture style: Cartoon (tap for Realistic)' : 'Picture style: Realistic (tap for Cartoon)';
-  store.set('rmw-style', s);
+  store.set('rmw-look', s);
 }
-setStyle(styleParam === 'toon' || styleParam === 'real' ? styleParam : store.get('rmw-style') || 'toon');
+setStyle(styleParam === 'toon' || styleParam === 'real' ? styleParam : store.get('rmw-look') || 'toon');
 $('#btn-style').addEventListener('click', () => setStyle(toon.enabled ? 'real' : 'toon'));
 $('#btn-sound').textContent = isMuted() ? '🔇' : '🔊';
 $('#btn-sound').addEventListener('click', () => { unlockAudio(); $('#btn-sound').textContent = toggleMute() ? '🔇' : '🔊'; });

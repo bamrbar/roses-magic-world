@@ -270,20 +270,25 @@ export class Game {
     const rank = this.ranking().indexOf(p);
     if (rank >= Math.ceil(this.players.length / 2)) tier = Math.min(5, tier + c.catchUpTierBonus);
     p.stats.chests++;
-    this.io.fx('chest', p.node);
     if (type === 'sword') {
+      this.io.fx('chest', p.node, { item: 'sword' });
       const n = tier >= 5 ? 3 : tier >= 3 ? 2 : 1;
       this.giveSwords(p, n, 'a Mystery Chest');
     } else {
-      this.giveItem(p, this.makeItem(type, tier), 'a Mystery Chest');
+      const it = this.makeItem(type, tier);
+      this.io.fx('chest', p.node, { item: type, kind: it.kind });
+      this.giveItem(p, it, 'a Mystery Chest');
     }
     await this.io.pause(500);
   }
 
   async pickupItem(p, type) {
-    this.io.fx('chest', p.node);
-    if (type === 'sword') this.giveSwords(p, 1, 'the road');
-    else this.giveItem(p, this.makeItem(type, 1 + this.weightedIndex(this.data.chest.tierWeights)), 'the road');
+    if (type === 'sword') { this.io.fx('chest', p.node, { item: 'sword' }); this.giveSwords(p, 1, 'the road'); }
+    else {
+      const it = this.makeItem(type, 1 + this.weightedIndex(this.data.chest.tierWeights));
+      this.io.fx('chest', p.node, { item: type, kind: it.kind });
+      this.giveItem(p, it, 'the road');
+    }
     await this.io.pause(400);
   }
 

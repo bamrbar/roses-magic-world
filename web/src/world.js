@@ -4,6 +4,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { grassTextures, dirtTextures, stoneTextures, barkTextures, waterNormals } from './textures.js';
 import { makeWizard, makeCat, makeCroc, makeSnake, makeSpider, makeTrap, makeDragon, treeGeometries, pineGeometries, bushGeometry, leafMaterial, barkMaterial, mergeGeos } from './models.js';
 import { buildFestival, duskSky } from './festival.js';
+import { makeItem, makeChest } from './items3d.js';
 
 const TILE_Y = 0.42; // top of a tile
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -501,6 +502,7 @@ export class World {
       if (n.kind === 'portal') this.addPortal(n);
       if (n.kind === 'checkpoint') this.addCrystal(n);
       if (n.kind === 'chest') this.addChest(n);
+      if (n.kind === 'item') this.addTileItem(n);
       if (n.kind === 'fork') this.addSignpost(n);
 
       // Map-view numbers (bigger, always facing up)
@@ -648,25 +650,46 @@ export class World {
   }
 
   addChest(n) {
-    const g = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: '#a8642c', roughness: 0.8 });
-    const gold = new THREE.MeshStandardMaterial({ color: '#ffd54a', metalness: 0.6, roughness: 0.3, emissive: '#5a3c00', emissiveIntensity: 0.4 });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.55), wood);
-    box.position.y = 0.22;
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.275, 0.8, 12, 1, false, 0, Math.PI), wood);
-    lid.rotation.z = Math.PI / 2;
-    lid.position.y = 0.45;
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.5, 0.58), gold);
-    band.position.y = 0.25;
-    const lock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.06), gold);
-    lock.position.set(0, 0.38, 0.29);
-    g.add(box, lid, band, lock);
-    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    const g = makeChest();
     const side = 0.55;
     g.position.set(n.x + Math.cos(n.heading + Math.PI / 2) * side, TILE_Y, n.z + Math.sin(n.heading + Math.PI / 2) * side);
     g.rotation.y = -n.heading;
-    g.scale.setScalar(0.8);
+    g.scale.setScalar(0.85);
     this.scene.add(g);
+    (this.chests ||= new Map()).set(n.id, g);
+  }
+
+  // a painted item floating and turning above its tile, so kids can see what they will get
+  addTileItem(n) {
+    const g = new THREE.Group();
+    const it = makeItem(n.item, 'fire');
+    it.scale.setScalar(0.75);
+    g.add(it);
+    g.position.set(n.x, TILE_Y + 0.9, n.z);
+    this.scene.add(g);
+    this.spin.push({ obj: g, rotY: 1.2, bob: 0.15, base: g.position.y, phase: n.x });
+  }
+
+  // chest or road pickup: the lid pops open and the item rises out, spinning and sparkling
+  async popItem(nodeId, info) {
+    const p = this.tilePos(nodeId);
+    const chest = this.chests && this.chests.get(nodeId);
+    const from = chest ? chest.position.clone().setY(TILE_Y + 0.4) : p.clone().setY(TILE_Y + 0.9);
+    if (chest) this.tween(0.35, (k) => { chest.userData.hinge.rotation.x = -k * 1.9; });
+    if (!info || !info.item) return;
+    const it = makeItem(info.item, info.kind);
+    const light = new THREE.PointLight('#ffe9a8', 6, 4);
+    it.add(light);
+    this.scene.add(it);
+    await this.tween(0.9, (k) => {
+      it.position.copy(from).setY(from.y + k * 1.6);
+      it.rotation.y = k * Math.PI * 4;
+      it.scale.setScalar(0.3 + k * 0.9);
+    });
+    await new Promise((r) => setTimeout(r, 700));
+    await this.tween(0.35, (k) => { it.scale.setScalar(1.2 * (1 - k) + 0.01); });
+    this.scene.remove(it);
+    if (chest) this.tween(0.4, (k) => { chest.userData.hinge.rotation.x = -1.9 * (1 - k); });
   }
 
   addSignpost(n) {
@@ -1292,19 +1315,8 @@ export class World {
     }
     const potionColor = { fire: '#ff5a1f', sleep: '#6f8bff', pepper: '#ff2244' }[info.kind] || '#ffd54a';
     const proj = new THREE.Group();
-    if (info.item === 'potion') {
-      const glass = new THREE.MeshStandardMaterial({ color: potionColor, emissive: potionColor, emissiveIntensity: 1.2, transparent: true, opacity: 0.9, roughness: 0.1 });
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), glass);
-      const n = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.22, 10), glass); n.position.y = 0.25;
-      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 8), new THREE.MeshStandardMaterial({ color: '#8b5a2b' })); cork.position.y = 0.38;
-      proj.add(b, n, cork);
-      const glow = new THREE.PointLight(potionColor, 4, 5); proj.add(glow);
-    } else {
-      const wood = new THREE.MeshStandardMaterial({ color: '#6b4426', roughness: 0.7 });
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 8), wood);
-      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 6, 12, Math.PI), wood); hook.position.set(-0.18, 0.7, 0);
-      proj.add(stick, hook);
-    }
+    proj.add(makeItem(info.item, info.kind));
+    proj.add(new THREE.PointLight(potionColor, 4, 5));
     this.scene.add(proj);
     await this.tween(0.85, (k) => {
       proj.position.lerpVectors(start, head, k);
@@ -1402,7 +1414,7 @@ export class World {
   fx(type, nodeId, extra) {
     const p = this.tilePos(nodeId);
     switch (type) {
-      case 'chest': this.burst(p, '#ffd54a', 30); this.floatEmoji(p, '✨'); break;
+      case 'chest': this.burst(p, '#ffd54a', 30); this.popItem(nodeId, extra); break;
       case 'hazard': {
         const hs = this.hazardScenes.get(nodeId);
         if (hs) hs.creature.play('attack', hs.tile.clone().setY(hs.creature.root.position.y));
