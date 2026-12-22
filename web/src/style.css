@@ -226,3 +226,8 @@ h2 { margin: 0 0 10px; font-size: 22px; }
 .seat .who input { width: 100%; }
 .seat .who small { color: var(--muted); font-size: 12px; margin: 3px 0 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ver { color: var(--muted); font-size: 12px; text-align: center; margin: 10px 0 0; opacity: .8; }
+
+/* painted backdrops behind the start, lobby and winner screens */
+#setup { background: linear-gradient(rgba(20, 10, 40, .35), rgba(20, 10, 40, .6)), url(/festival-art/backdrop-village.png) center / cover no-repeat, #1d1640; }
+#lobby { background: linear-gradient(rgba(20, 10, 40, .35), rgba(20, 10, 40, .6)), url(/festival-art/backdrop-marsh.png) center / cover no-repeat, #1d1640; }
+#modal.win-screen { background: linear-gradient(rgba(20, 10, 40, .2), rgba(20, 10, 40, .55)), url(/festival-art/backdrop-castle.png) center / cover no-repeat, #1d1640; }

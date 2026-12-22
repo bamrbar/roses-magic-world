@@ -234,11 +234,14 @@ const show = {
     refreshButtons();
     setTimeout(async () => {
       const order = g.standings();
-      const list = order.map((p, i) => `<li><span>${['🥇', '🥈', '🥉', '4️⃣'][i]}</span><b style="color:${p.color}">${ui.esc(p.name)}</b> <span>${p.finished ? 'reached the castle' : `tile ${ui.esc(g.node(p.node).label)}`} · ${p.stats.chests} chests · ${p.stats.animals} animals · ${p.stats.duelsWon} duels won</span></li>`).join('');
+      const list = order.map((p, i) => `<li><span>${['🥇', '🥈', '🥉', '4️⃣'][i]}</span><b style="color:${p.color}">${ui.esc(p.name)}</b> <span>${p.finished ? 'reached the castle' : `tile ${ui.esc(g.node(p.node).label)}`} · ${p.stats.chests} chests · ${p.stats.animals} creatures · ${p.stats.duelsWon} duels won</span></li>`).join('');
       const canRestart = !net || net.isHost;
+      const modalEl = document.getElementById('modal');
+      modalEl.classList.add('win-screen');
       const id = await ui.showModal(`🏰 ${winner.name} wins the race!`,
         `<div class="winner-pieces">🧙‍♀️👑</div><ul class="standings">${list}</ul>${canRestart ? '' : '<p>Waiting for the host to start another race…</p>'}`,
         [...(canRestart ? [{ id: 'again', label: 'Play again (same players)', primary: true }] : []), { id: 'menu', label: 'Back to menu' }]);
+      modalEl.classList.remove('win-screen');
       if (id === 'again') { if (net) net.send({ t: 'again' }); else startLocal(lastSetup); } else if (id === 'menu') location.reload();
     }, 2200);
   },
