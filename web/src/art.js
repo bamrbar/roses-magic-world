@@ -43,7 +43,7 @@ export function itemKey(type, kind) {
 
 export async function placeArt(world) {
   const group = world.festival;
-  const names = [...PROPS.map((p) => p[0]), ...ITEMS.map((i) => `item-${i}`), 'backdrop-sky', 'prop-castle', 'prop-dragon-gate', 'prop-crystal-checkpoint'];
+  const names = [...PROPS.map((p) => p[0]), ...ITEMS.map((i) => `item-${i}`), 'backdrop-sky', 'prop-castle', 'prop-dragon-gate', 'prop-crystal-checkpoint', 'prop-portal', 'prop-signpost'];
   const tex = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await load(n)])));
   const have = names.filter((n) => tex[n]);
   world.artTex = tex;
@@ -89,10 +89,10 @@ export async function placeArt(world) {
   }
   // landmarks next to the checkpoints and the start
   for (const n of world.board.nodes) {
-    const key = n.kind === 'checkpoint' ? 'prop-crystal-checkpoint' : n.kind === 'start' ? 'prop-dragon-gate' : n.kind === 'finish' ? 'prop-castle' : null;
+    const key = { checkpoint: 'prop-crystal-checkpoint', start: 'prop-dragon-gate', finish: 'prop-castle', portal: 'prop-portal', fork: 'prop-signpost' }[n.kind];
     if (!key || !tex[key]) continue;
-    const s = billboard(tex[key], key === 'prop-castle' ? 14 : 4.5);
-    const off = key === 'prop-castle' ? 9 : 3.2;
+    const s = billboard(tex[key], { 'prop-castle': 14, 'prop-portal': 3, 'prop-signpost': 2.6 }[key] || 4.5);
+    const off = { 'prop-castle': 9, 'prop-portal': 2.2, 'prop-signpost': 1.8 }[key] || 3.2;
     s.position.set(n.x + Math.cos(n.heading - Math.PI / 2) * off, 0, n.z + Math.sin(n.heading - Math.PI / 2) * off);
     if (key === 'prop-castle') s.center.set(0.5, 0.12); // its pointed rock base sinks into the hill
     group.add(s);
@@ -123,6 +123,7 @@ let charTex = null;
 export async function loadCharacters() {
   const names = [...new Set(Object.values(CREATURE))];
   for (const m of MAGES) for (const p of POSES) names.push(`mage-${m}-${p}`);
+  names.push('fly-dragon', 'fly-lantern-whale');
   charTex = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await load(n)])));
   return names.filter((n) => charTex[n]).length;
 }
@@ -153,6 +154,40 @@ export function artFrame(world, camera, t) {
     for (const ch of c.root.children) if (ch !== a.sprite) ch.visible = !on;
     // a gentle breathing bob so they feel alive
     a.sprite.scale.y = a.h * (1 + Math.sin(t * 2.2 + c.root.id) * 0.03);
+  }
+  // flying friends: the painted dragon rides on the 3D dragon's path; a lantern whale drifts the other way
+  const d = world.dragon;
+  if (d && charTex['fly-dragon']) {
+    const a = dress(d.root, null, charTex['fly-dragon'], 4.5);
+    a.sprite.center.set(0.5, 0.5);
+    a.sprite.visible = on;
+    for (const ch of d.root.children) if (ch !== a.sprite) ch.visible = !on;
+    if (camera && on) {
+      // the picture faces right: mirror it when it flies to the left of the screen
+      _v.set(Math.sin(d.root.rotation.y), 0, Math.cos(d.root.rotation.y));
+      _f.setFromMatrixColumn(camera.matrixWorld, 0);
+      const flip = _v.dot(_f) < 0 ? -1 : 1;
+      const w = (a.h * a.sprite.material.map.image.width) / a.sprite.material.map.image.height;
+      a.sprite.scale.set(w * flip, a.h, 1);
+    }
+  }
+  if (charTex['fly-lantern-whale']) {
+    if (!world.whale) {
+      world.whale = billboard(charTex['fly-lantern-whale'], 6);
+      world.whale.center.set(0.5, 0.5);
+      world.whale.add(new THREE.PointLight('#ffc070', 30, 26, 1.4));
+      world.whale.userData.prev = new THREE.Vector3();
+      world.festival.add(world.whale);
+    }
+    const wh = world.whale, R = world.radius * 0.6, u = -t * 0.035;
+    wh.userData.prev.copy(wh.position);
+    wh.position.set(world.center.x + Math.cos(u) * R, 15 + Math.sin(t * 0.4) * 1.2, world.center.z + Math.sin(u) * R * 0.8);
+    if (camera) {
+      _v.copy(wh.position).sub(wh.userData.prev);
+      _f.setFromMatrixColumn(camera.matrixWorld, 0);
+      const flip = _v.dot(_f) < 0 ? -1 : 1;
+      wh.scale.x = Math.abs(wh.scale.x) * flip;
+    }
   }
   // the four magicians
   for (const pc of world.pieces) {
