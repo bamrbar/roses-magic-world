@@ -5,7 +5,7 @@ import { grassTextures, dirtTextures, stoneTextures, barkTextures, waterNormals 
 import { makeWizard, makeCat, makeCroc, makeSnake, makeSpider, makeTrap, makeDragon, treeGeometries, pineGeometries, bushGeometry, leafMaterial, barkMaterial, mergeGeos } from './models.js';
 import { buildFestival, duskSky } from './festival.js';
 import { makeItem, makeChest } from './items3d.js';
-import { placeArt, billboard, itemKey } from './art.js';
+import { placeArt, billboard, itemKey, loadCharacters, artFrame } from './art.js';
 
 const TILE_Y = 0.42; // top of a tile
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -132,6 +132,7 @@ export class World {
     this.festival = buildFestival(this); // storybook-style night fair (hidden in the realistic look)
     this.scene.add(this.festival);
     placeArt(this).then((n) => { if (n) console.log(`festival art: ${n} pictures`); });
+    loadCharacters().then((n) => { if (n) console.log(`painted characters: ${n} pictures`); });
     this.buildDecor();
     this.buildWeather();
     this.buildSkyLife();
@@ -618,7 +619,7 @@ export class World {
     if (creature.home) creature.home.copy(creature.root.position);
     this.scene.add(creature.root);
     this.creatures.push(creature);
-    this.hazardScenes.set(n.id, { creature, tile, spot });
+    this.hazardScenes.set(n.id, { creature, tile, spot, kind: n.hazard });
     // sword badge so players can see what it takes
     const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(`${h.swords}🗡️`, { bg: 'rgba(40,20,20,0.85)', fg: '#ffe0e0' }), depthTest: true }));
     badge.scale.setScalar(1.1);
@@ -1233,7 +1234,7 @@ export class World {
         const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.4, 40), new THREE.MeshBasicMaterial({ color: '#ffae00', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
         ring.rotation.x = -Math.PI / 2;
         this.scene.add(ring);
-        o = { c, ring, target: target.clone(), moving: false };
+        o = { c, ring, target: target.clone(), moving: false, kind: w.kind };
         this.wildlifeObjs.set(w.id, o);
       }
       o.target.copy(target);
@@ -1518,6 +1519,7 @@ export class World {
     }
     for (const tr of this.trapObjs.values()) tr.update(dt);
     this.updateSkyLife(dt);
+    artFrame(this, camera, t);
     this.updateAmbience(dt);
 
     // weather

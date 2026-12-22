@@ -31,9 +31,9 @@ The dice racing idea is shared with many classic games, but the board and art ar
 
 | Fork | Name | Leaves at | Rejoins at | Steps saved | Danger |
 |---|---|---|---|---|---|
-| A | Rope Bridge | 7 | 17 | 5 | Snake (2 swords), skips checkpoint 10 |
-| B | Misty Marsh | 38 | 52 | 7 | Lion (4 swords), portal, wandering crocodile, skips checkpoints 40 and 50 |
-| C | Spider Pass | 74 | 87 | 7 | Bobcat (1) then Giant Spider (5), skips checkpoint 80 |
+| A | Rope Bridge | 7 | 17 | 5 | Shadow Ghoul (2 swords), skips checkpoint 10 |
+| B | Misty Marsh | 38 | 52 | 7 | Fire Dragon (4 swords), portal, wandering Swamp Troll, skips checkpoints 40 and 50 |
+| C | Hydra Pass | 74 | 87 | 7 | Bramble Goblin (1) then Crystal Hydra (5), skips checkpoint 80 |
 
   Skipping a checkpoint matters: if you get knocked back, you go back to the **nearest checkpoint
   behind you**, and on a shortcut that is the one before the fork.
@@ -84,12 +84,12 @@ Being asleep or sneezing stops you using items. Being burned or tripped does not
 
 | Animal | Swords needed |
 |---|---|
-| 🐈 Bobcat | 1 |
-| 🐍 Snake | 2 |
-| 🐊 Crocodile | 2 |
-| 🐆 Panther | 3 |
-| 🦁 Lion | 4 |
-| 🕷️ Giant Spider | 5 |
+| 👺 Bramble Goblin | 1 |
+| 👻 Shadow Ghoul | 2 |
+| 🧌 Swamp Troll | 2 |
+| 🗿 Stone Gargoyle | 3 |
+| 🐉 Fire Dragon | 4 |
+| 🐲 Crystal Hydra | 5 |
 
 Stop on a hazard with enough swords: you spend that many and win. Without enough: your Crown
 Shield takes the hit if you have one; otherwise you are knocked back to the nearest Safe Checkpoint
@@ -97,8 +97,8 @@ behind you. The animal stays for the next player.
 
 ### Wandering wildlife
 
-- 🐊 **Snapping Crocodile** patrols river tiles 26 to 33; another patrols the Misty Marsh shortcut.
-- 🐆 **Pacing Jaguar** patrols river tiles 59 to 66.
+- 🧌 **Wandering Swamp Troll** patrols river tiles 26 to 33; another patrols the Misty Marsh shortcut.
+- 🗿 **Prowling Gargoyle** patrols river tiles 59 to 66.
 - They move one tile per round, back and forth.
 - If you start your turn on or next to one, you are **slowed** (roll halved, rounded up).
 - If you stop on one's tile you meet it: spend **2 swords** to clear it (it returns after 3 rounds),

@@ -108,7 +108,7 @@
         ]
       },
       {
-        "id": "C", "name": "Spider Pass", "from": 74, "to": 87, "bow": 3.2,
+        "id": "C", "name": "Hydra Pass", "from": 74, "to": 87, "bow": 3.2,
         "tiles": [
           { "kind": "chest" },
           { "kind": "hazard", "hazard": "bobcat" },
@@ -121,18 +121,18 @@
   },
 
   "hazards": {
-    "bobcat":    { "name": "Bobcat",       "emoji": "🐈", "swords": 1 },
-    "snake":     { "name": "Snake",        "emoji": "🐍", "swords": 2 },
-    "crocodile": { "name": "Crocodile",    "emoji": "🐊", "swords": 2 },
-    "panther":   { "name": "Panther",      "emoji": "🐆", "swords": 3 },
-    "lion":      { "name": "Lion",         "emoji": "🦁", "swords": 4 },
-    "spider":    { "name": "Giant Spider", "emoji": "🕷️", "swords": 5 }
+    "bobcat":    { "name": "Bramble Goblin", "emoji": "👺", "swords": 1 },
+    "snake":     { "name": "Shadow Ghoul",   "emoji": "👻", "swords": 2 },
+    "crocodile": { "name": "Swamp Troll",    "emoji": "🧌", "swords": 2 },
+    "panther":   { "name": "Stone Gargoyle", "emoji": "🗿", "swords": 3 },
+    "lion":      { "name": "Fire Dragon",    "emoji": "🐉", "swords": 4 },
+    "spider":    { "name": "Crystal Hydra",  "emoji": "🐲", "swords": 5 }
   },
 
   "wildlife": [
-    { "id": "croc1",   "kind": "crocodile", "name": "Snapping Crocodile", "emoji": "🐊", "patrol": ["26","27","28","29","30","31","32","33"], "swords": 2 },
-    { "id": "jaguar1", "kind": "jaguar",    "name": "Pacing Jaguar",      "emoji": "🐆", "patrol": ["59","60","61","62","63","64","65","66"], "swords": 2 },
-    { "id": "croc2",   "kind": "crocodile", "name": "Snapping Crocodile", "emoji": "🐊", "patrol": ["B1","B2","B3","B4","B5","B6"], "swords": 2 }
+    { "id": "croc1",   "kind": "crocodile", "name": "Wandering Swamp Troll", "emoji": "🧌", "patrol": ["26","27","28","29","30","31","32","33"], "swords": 2 },
+    { "id": "jaguar1", "kind": "jaguar",    "name": "Prowling Gargoyle",     "emoji": "🗿", "patrol": ["59","60","61","62","63","64","65","66"], "swords": 2 },
+    { "id": "croc2",   "kind": "crocodile", "name": "Wandering Swamp Troll", "emoji": "🧌", "patrol": ["B1","B2","B3","B4","B5","B6"], "swords": 2 }
   ],
   "wildlifeRules": {
     "slowRange": 1,

@@ -111,3 +111,75 @@ export async function placeArt(world) {
   }
   return have.length;
 }
+
+// ---------- painted creatures and magicians ----------
+// Hazard kinds and wanderers map to their creature pictures (game ids stay the same).
+const CREATURE = { bobcat: 'animal-bobcat', snake: 'animal-snake', crocodile: 'animal-crocodile', panther: 'animal-panther', jaguar: 'animal-panther', lion: 'animal-lion', spider: 'animal-spider' };
+const CREATURE_H = { 'animal-lion': 3.2, 'animal-spider': 3.2, 'animal-crocodile': 2.4, 'animal-panther': 2.4 };
+const MAGES = ['rose', 'teal', 'sunny', 'violet'];
+const POSES = ['idle', 'hop', 'cast', 'sleep', 'hit', 'back'];
+let charTex = null;
+
+export async function loadCharacters() {
+  const names = [...new Set(Object.values(CREATURE))];
+  for (const m of MAGES) for (const p of POSES) names.push(`mage-${m}-${p}`);
+  charTex = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await load(n)])));
+  return names.filter((n) => charTex[n]).length;
+}
+
+// put a painted picture on a 3D character; in the storybook look the picture shows instead of the model
+function dress(holder, model, tex, h) {
+  if (holder.userData.art) return holder.userData.art;
+  const s = billboard(tex, h);
+  s.renderOrder = 2;
+  holder.add(s);
+  holder.userData.art = { sprite: s, model, h };
+  return holder.userData.art;
+}
+
+const _v = new THREE.Vector3(), _f = new THREE.Vector3();
+export function artFrame(world, camera, t) {
+  if (!charTex) return;
+  const on = !!world.story;
+  // creatures sitting on danger tiles, and the ones wandering the rivers
+  const creatures = [];
+  for (const hs of world.hazardScenes.values()) creatures.push([hs.creature, hs.kind]);
+  for (const o of world.wildlifeObjs.values()) creatures.push([o.c, o.kind || o.w?.kind]);
+  for (const [c, kind] of creatures) {
+    const key = CREATURE[kind];
+    if (!c || !c.root || !key || !charTex[key]) continue;
+    const a = dress(c.root, null, charTex[key], CREATURE_H[key] || 2.1);
+    a.sprite.visible = on;
+    for (const ch of c.root.children) if (ch !== a.sprite) ch.visible = !on;
+    // a gentle breathing bob so they feel alive
+    a.sprite.scale.y = a.h * (1 + Math.sin(t * 2.2 + c.root.id) * 0.03);
+  }
+  // the four magicians
+  for (const pc of world.pieces) {
+    if (!pc) continue;
+    const name = MAGES[pc.player.idx % 4];
+    if (!charTex[`mage-${name}-idle`]) continue;
+    const a = dress(pc.holder, pc.model, charTex[`mage-${name}-idle`], 2.1);
+    a.sprite.visible = on;
+    pc.model.visible = !on;
+    if (!on) continue;
+    const pose = pc.wizard.pose || '';
+    let p = 'idle';
+    if (pose.includes('sleep')) p = 'sleep';
+    else if (pose.startsWith('hit')) p = 'hit';
+    else if (pose.startsWith('cast') || pose.startsWith('cheer')) p = 'cast';
+    else if (pc.hopping) p = 'hop';
+    else if (camera) {
+      // seen from behind (the follow camera): show the back view
+      pc.model.getWorldDirection(_f); _f.y = 0;
+      _v.copy(pc.holder.position).sub(camera.position); _v.y = 0;
+      if (_f.lengthSq() > 0 && _v.lengthSq() > 0 && _f.normalize().dot(_v.normalize()) > 0.55) p = 'back';
+    }
+    const tex = charTex[`mage-${name}-${p}`] || charTex[`mage-${name}-idle`];
+    if (a.sprite.material.map !== tex) a.sprite.material.map = tex;
+    // squash and stretch: a springy hop and a slow sleepy breath
+    const k = pc.hopping ? 1 + Math.abs(Math.sin(t * 9)) * 0.08 : 1 + Math.sin(t * (p === 'sleep' ? 1.5 : 2.6) + pc.player.idx) * 0.025;
+    const w = (a.h * tex.image.width) / tex.image.height;
+    a.sprite.scale.set(w / Math.sqrt(k), a.h * k, 1);
+  }
+}
