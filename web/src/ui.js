@@ -176,7 +176,9 @@ export function renderBelt(game, p, onUse) {
     const chk = game.checkItem(p, k);
     const b = document.createElement('button');
     b.innerHTML = `${itemEmoji(game, it)}${game.data.items[it.type].tiers ? `<b>${roman(it.tier)}</b>` : ''}`;
-    b.title = `${game.itemName(it)}: ${chk.ok ? describeItem(game, it) : chk.reason}`;
+    const note = `${game.itemName(it)}: ${chk.ok ? describeItem(game, it) : chk.reason}`;
+    b.dataset.tip = note; // shown at once as a bubble when you point at it (see style.css)
+    b.setAttribute('aria-label', note);
     b.classList.toggle('ready', chk.ok);
     b.onclick = () => onUse(k);
     belt.appendChild(b);

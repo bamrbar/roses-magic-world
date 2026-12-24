@@ -215,6 +215,16 @@ h2 { margin: 0 0 10px; font-size: 22px; }
 #belt button.ready { border-color: var(--gold); box-shadow: 0 0 12px rgba(255, 211, 110, .5); }
 #belt button:disabled { opacity: .55; }
 #belt button b { position: absolute; right: 3px; bottom: 1px; font-size: 11px; color: var(--gold); }
+/* item note bubble: pointing at a belt item says what it does (tapping opens the same note on phones) */
+@media (hover: hover) {
+  #belt button[data-tip]:hover::after {
+    content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: 260px; white-space: normal; text-align: left;
+    background: rgba(30, 18, 60, .96); color: #fff; border: 1px solid var(--gold); border-radius: 12px;
+    padding: 8px 10px; font-size: 13px; line-height: 1.35; font-weight: 600; pointer-events: none; z-index: 50;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  }
+}
 #belt .who { align-self: center; font-size: 12px; color: var(--muted); background: var(--glass); padding: 4px 8px; border-radius: 10px; }
 @media (max-width: 620px) {
   #belt { bottom: calc(150px + var(--sa-b)); }

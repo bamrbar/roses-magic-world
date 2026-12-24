@@ -421,7 +421,7 @@ function Ui:toast(msg: string)
 	end)
 end
 
--- options: { {id, label, disabled?, note?} }, onPick(id)
+-- options: { {id, label, disabled?, note?, about?} }, onPick(id)
 function Ui:ask(title: string, body: string, options, onPick, cancelLabel: string?)
 	self.modal.Visible = true
 	self.modalTitle.Text = title
@@ -433,8 +433,8 @@ function Ui:ask(title: string, body: string, options, onPick, cancelLabel: strin
 	end
 	for k, o in options do
 		local b = button({
-			Size = UDim2.new(1, -8, 0, 52),
-			Text = o.label,
+			Size = UDim2.new(1, -8, 0, if o.about then 78 else 52),
+			Text = if o.about then "" else o.label,
 			LayoutOrder = k,
 			BackgroundColor3 = if o.disabled then C("#4a3a5a") else PINK,
 			ZIndex = 22,
@@ -450,6 +450,31 @@ function Ui:ask(title: string, body: string, options, onPick, cancelLabel: strin
 			onPick(o.id)
 		end)
 		b.TextTransparency = if o.disabled then 0.4 else 0
+		if o.about then
+			-- what the item does, always shown under its name (phones have no hover);
+			-- pointing at it with a mouse also shows it up top
+			local fade = if o.disabled then 0.4 else 0
+			text({ Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 0), Text = o.label, TextXAlignment = Enum.TextXAlignment.Left, TextTransparency = fade, ZIndex = 23, Parent = b })
+			local about = text({
+				Size = UDim2.new(1, -8, 0, 32),
+				Position = UDim2.fromOffset(4, 32),
+				Text = o.about,
+				Font = Enum.Font.GothamMedium,
+				TextColor3 = C("#fff0f6"),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				TextTransparency = fade,
+				ZIndex = 23,
+				Parent = b,
+			})
+			new("UITextSizeConstraint", { MaxTextSize = 15 }).Parent = about
+			b.MouseEnter:Connect(function()
+				self.modalText.Text = `{o.label}: {o.about}`
+			end)
+			b.MouseLeave:Connect(function()
+				self.modalText.Text = body
+			end)
+		end
 	end
 	if cancelLabel then
 		button({ Size = UDim2.new(1, -8, 0, 46), Text = cancelLabel, LayoutOrder = 99, BackgroundColor3 = INK, ZIndex = 22, Parent = self.modalList }, function()

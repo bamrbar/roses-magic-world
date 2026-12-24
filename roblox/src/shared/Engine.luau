@@ -603,7 +603,15 @@ function Engine:duel(attacker, defender)
 	end
 	self.io.fx("duel", attacker.node)
 	self:log(`⚡ Wizard Duel! {attacker.name} ({a}) vs {defender.name} ({d}).`)
-	self.io.duel(attacker, defender, a, d)
+	-- players tap to power up their spell; bots tap on their own
+	if self.io.duelTap then
+		local ba, bd = self.io.duelTap(attacker, defender, a, d)
+		if ba + bd > 0 then
+			a += ba
+			d += bd
+			self:log(`✨ Power taps: {attacker.name} +{ba}, {defender.name} +{bd}.`)
+		end
+	end
 	local tries = 0
 	while a == d and tries < 10 do
 		tries += 1
@@ -614,6 +622,7 @@ function Engine:duel(attacker, defender)
 	end
 	local winner = if a >= d then attacker else defender
 	local loser = if winner == attacker then defender else attacker
+	self.io.duel(attacker, defender, a, d, winner.idx)
 	attacker.swords = 0
 	defender.swords = 0
 	for _, q in { attacker, defender } do

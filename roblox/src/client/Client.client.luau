@@ -313,7 +313,7 @@ local function syncPieces()
 	end
 	for i, p in snap.players do
 		local pc = pieces[i] or makePiece(i, p)
-		if not pc.moving then
+		if not pc.moving and not pc.hold then
 			pc.target = tilePos(p.node) + slotOffset(i, p.node)
 		end
 		local stIcon = if p.status then ({ asleep = "💤", burned = "🔥", sneezing = "🤧", stunned = "💫" })[p.status.type] or "⏳" else nil
@@ -635,6 +635,22 @@ local function syncTraps()
 	end
 end
 
+local function glowPart(size: Vector3, color: Color3, shape: Enum.PartType?)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Size = size
+	if shape then
+		p.Shape = shape
+	end
+	p.Parent = fxFolder
+	return p
+end
+
 ----------------------------------------------------------------------
 -- event animations
 ----------------------------------------------------------------------
@@ -814,6 +830,37 @@ local function fx(kind: string, nodeId: string, extra)
 		if h then
 			h.hurtT = os.clock()
 		end
+		-- the magician swings two glowing sword slashes at the creature
+		local foe = if h then h.cf.Position else pos + tileDir(nodeId) * 6
+		if snap then
+			for i, q in snap.players do
+				if q.node == nodeId then
+					setPose(i, "cast", 0.9)
+				end
+			end
+		end
+		task.spawn(function()
+			for n = 1, 2 do
+				local at = pos:Lerp(V(foe.X, pos.Y, foe.Z), 0.55) + V(0, 5, 0)
+				local look = CFrame.lookAt(at, V(foe.X, at.Y, foe.Z) + V(0.01, 0, 0))
+				local blade = glowPart(V(0.35, 7, 0.35), Color3.fromHex("#e8f6ff"))
+				Sfx.play("swish")
+				local t0 = os.clock()
+				while true do
+					local k = math.min(1, (os.clock() - t0) / 0.22)
+					local swing = (if n == 1 then 1 else -1) * (-1.1 + k * 2.2)
+					blade.CFrame = look * CFrame.Angles(0, 0, swing)
+					blade.Transparency = k * 0.7
+					if k >= 1 then
+						break
+					end
+					RunService.RenderStepped:Wait()
+				end
+				burst(at, { Color3.fromHex("#ffffff"), Color3.fromHex("#9fe0ff") }, 25, 16, 0.5)
+				blade:Destroy()
+				task.wait(0.08)
+			end
+		end)
 		burst(pos + V(0, 3, 0), { Color3.fromHex("#ff5c8a"), Color3.fromHex("#ffd36b"), Color3.fromHex("#6fd8ff") }, 80, 22)
 		floatText(pos + V(0, 7, 0), "⚔️ Victory!", Color3.fromHex("#ffd36b"), 1.6)
 	elseif kind == "wildlife" then
@@ -846,7 +893,55 @@ local function fx(kind: string, nodeId: string, extra)
 			setPose(extra, "hit", 0.8)
 		end
 	elseif kind == "trap" then
-		burst(pos + V(0, 1, 0), { Color3.fromHex("#8a8a8a"), Color3.fromHex("#5a3a2a") }, 40, 12)
+		-- two iron jaws spring up out of the tile and snap shut
+		local hinge = CFrame.lookAt(pos + V(0, 0.4, 0), pos + V(0, 0.4, 0) + tileDir(nodeId))
+		local jaws = {}
+		for _, side in { 1, -1 } do
+			local j = Instance.new("Part")
+			j.Anchored = true
+			j.CanCollide = false
+			j.CanQuery = false
+			j.Size = V(4.2, 0.45, 2.6)
+			j.Color = Color3.fromHex("#55555e")
+			j.Material = Enum.Material.Metal
+			j.Parent = fxFolder
+			table.insert(jaws, { part = j, side = side })
+		end
+		local function setJaws(ang: number)
+			for _, j in jaws do
+				j.part.CFrame = hinge * CFrame.Angles(-j.side * ang, 0, 0) * CF(0, 0, j.side * 1.3)
+			end
+		end
+		setJaws(0)
+		task.spawn(function()
+			local t0 = os.clock()
+			while true do
+				local k = math.min(1, (os.clock() - t0) / 0.18)
+				setJaws(k * k * math.pi * 0.47)
+				if k >= 1 then
+					break
+				end
+				RunService.RenderStepped:Wait()
+			end
+			Sfx.play("clang")
+			burst(pos + V(0, 2.5, 0), { Color3.fromHex("#d0d0d8"), Color3.fromHex("#5a3a2a") }, 50, 14)
+			if snap then
+				for i, q in snap.players do
+					if q.node == nodeId then
+						setPose(i, "hit", 1.4)
+						orbit(i, "💫", 3, 1.6)
+					end
+				end
+			end
+			task.wait(1.3)
+			for _, j in jaws do
+				TweenService:Create(j.part, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+			end
+			task.wait(0.45)
+			for _, j in jaws do
+				j.part:Destroy()
+			end
+		end)
 		floatText(pos + V(0, 6, 0), "🪤 SNAP!", Color3.fromHex("#ffffff"), 1.4)
 	end
 end
@@ -939,30 +1034,295 @@ local function spotlight(aIdx: number, tIdx: number, info)
 	syncPieces()
 end
 
-local function duel(aIdx: number, dIdx: number, sa: number, sd: number)
-	local a, d = pieces[aIdx], pieces[dIdx]
-	if not a or not d then
-		return
-	end
-	setPose(aIdx, "cast", 1.2)
-	setPose(dIdx, "cast", 1.2)
-	Sfx.play("clang")
-	local mid = (a.pos + d.pos) / 2 + V(0, 7, 0)
-	local bolt = Instance.new("Part")
-	bolt.Anchored = true
-	bolt.CanCollide = false
-	bolt.Material = Enum.Material.Neon
-	bolt.Color = Color3.fromHex("#bfe8ff")
-	bolt.Size = V(0.4, 0.4, math.max(2, (a.pos - d.pos).Magnitude))
-	bolt.CFrame = CFrame.lookAt(mid, d.pos + V(0, 7, 0))
-	bolt.Parent = fxFolder
-	TweenService:Create(bolt, TweenInfo.new(1.2), { Transparency = 1 }):Play()
-	task.delay(1.3, function()
-		bolt:Destroy()
-	end)
-	floatText(mid + V(0, 3, 0), `⚡ {sa} vs {sd} ⚡`, Color3.fromHex("#bfe8ff"), 1.4, 10)
+-- Wizard duel: the two magicians step apart and face each other, and their spells meet
+-- in a crackling ball between them. While the duelists tap, the ball is pushed back and
+-- forth; at the end it slams into the loser.
+local duelScene = nil
+
+local function headLabel(color: Color3)
+	local a = anchorPart(V())
+	local b = Instance.new("BillboardGui")
+	b.Size = UDim2.fromScale(7, 1.5)
+	b.AlwaysOnTop = true
+	b.LightInfluence = 0
+	b.Parent = a
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.TextScaled = true
+	t.Font = Enum.Font.FredokaOne
+	t.TextColor3 = color
+	t.TextStrokeTransparency = 0.1
+	t.Parent = b
+	return a, t
 end
 
+local function tapBonus(n: number): number
+	return if n >= 18 then 2 elseif n >= 8 then 1 else 0
+end
+
+local function endDuelScene()
+	local sc = duelScene
+	if not sc then
+		return
+	end
+	duelScene = nil
+	sc.conn:Disconnect()
+	for _, x in sc.parts do
+		x:Destroy()
+	end
+	if sc.tapBtn then
+		sc.tapBtn:Destroy()
+	end
+	for _, idx in { sc.a, sc.d } do
+		local pc = pieces[idx]
+		if pc then
+			pc.hold = nil
+		end
+	end
+	for _, part in sc.faded do
+		part.LocalTransparencyModifier = 0
+	end
+	for _, gui in sc.hiddenArt do
+		gui.Enabled = true
+	end
+	rigCam:endCinema()
+	syncPieces()
+end
+
+local function duelLabels(sc)
+	local function line(power: number, taps: number)
+		local b = tapBonus(taps)
+		return `🗡️ {power}` .. (if taps > 0 then `   ⚡{taps}` .. (if b > 0 then ` (+{b})` else "") else "")
+	end
+	sc.textA.Text = line(sc.sa, sc.ta)
+	sc.textD.Text = line(sc.sd, sc.td)
+end
+
+local function startDuel(aIdx: number, dIdx: number, sa: number, sd: number, secs: number)
+	endDuelScene()
+	local a, d = pieces[aIdx], pieces[dIdx]
+	if not a or not d or not snap then
+		return
+	end
+	local base = (a.pos + d.pos) / 2
+	local axis = a.pos - d.pos
+	axis = V(axis.X, 0, axis.Z)
+	if axis.Magnitude < 0.5 then
+		axis = tileDir(snap.players[aIdx].node):Cross(V(0, 1, 0))
+	end
+	axis = axis.Unit
+	-- step apart and face each other
+	a.hold, d.hold = true, true
+	a.target, d.target = base + axis * 7, base - axis * 7
+	a.yaw, d.yaw = -axis, axis
+	-- side-on camera, far enough back to see both magicians, on the side the camera is already on
+	-- pick the side with the clearer view; trees in the way pull the camera closer
+	local perp = axis:Cross(V(0, 1, 0))
+	local look = base + V(0, 4.5, 0)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { fxFolder, island:FindFirstChild("Tiles") or fxFolder }
+	local best, bestD = perp, -1
+	for _, side in { perp, -perp } do
+		local dir = (side * 25 + V(0, 5, 0))
+		local hit = workspace:Raycast(look, dir, params)
+		local dist = if hit then (hit.Position - look).Magnitude - 1.5 else dir.Magnitude
+		if dist > bestD then
+			best, bestD = side, dist
+		end
+	end
+	local k = math.clamp(bestD / (25 * 1.02), 0.7, 1)
+	local eye = look + (best * 22 + V(0, 6, 0)) * k
+	rigCam.cinema = CFrame.lookAt(eye, look)
+	-- fade out trees and rocks between the camera and the duel (only on this screen)
+	local faded = {}
+	local seg = look - eye
+	for _, part in island:GetDescendants() do
+		if part:IsA("BasePart") and not part:IsDescendantOf(island:FindFirstChild("Tiles") or fxFolder) then
+			local rel = part.Position - eye
+			local tt = math.clamp(rel:Dot(seg) / seg:Dot(seg), 0, 1)
+			local gap = (rel - seg * tt).Magnitude - part.Size.Magnitude * 0.5
+			if gap < 2 and tt < 0.85 then
+				part.LocalTransparencyModifier = 0.9
+				table.insert(faded, part)
+			end
+		end
+	end
+	-- painted trees and props are pictures: hide the ones in the way
+	local art = workspace:FindFirstChild("PaintedArt")
+	local hiddenArt = {}
+	if art then
+		local mine = { [a.sprite and a.sprite.part or 0] = true, [d.sprite and d.sprite.part or 0] = true }
+		for _, part in art:GetChildren() do
+			local gui = part:FindFirstChildOfClass("BillboardGui")
+			if part:IsA("BasePart") and gui and gui.Enabled and not mine[part] then
+				local h = gui.Size.Y.Scale
+				local rel = part.Position + V(0, h * 0.5, 0) - eye
+				local tt = math.clamp(rel:Dot(seg) / seg:Dot(seg), 0, 1)
+				local gap = (rel - seg * tt).Magnitude - math.max(h, gui.Size.X.Scale) * 0.5
+				if gap < 1.5 and tt < 0.85 then
+					gui.Enabled = false
+					table.insert(hiddenArt, gui)
+				end
+			end
+		end
+	end
+	local ca = Color3.fromHex(snap.players[aIdx].color)
+	local cd = Color3.fromHex(snap.players[dIdx].color)
+	local sc = { a = aIdx, d = dIdx, sa = sa, sd = sd, ta = 0, td = 0, parts = {}, s = 0, nudge = 0, t0 = os.clock(), faded = faded, hiddenArt = hiddenArt }
+	duelScene = sc
+	floatText(base + V(0, 13, 0), "⚔️ WIZARD DUEL!", Color3.fromHex("#ffd36b"), 2.2, 18)
+	Sfx.play("swish")
+	setPose(aIdx, "cast", secs + 4)
+	setPose(dIdx, "cast", secs + 4)
+	local beamA = glowPart(V(0.45, 0.45, 1), ca)
+	local beamD = glowPart(V(0.45, 0.45, 1), cd)
+	local orb = glowPart(V(2.4, 2.4, 2.4), Color3.fromHex("#ffffff"), Enum.PartType.Ball)
+	local light = Instance.new("PointLight")
+	light.Range = 18
+	light.Brightness = 3
+	light.Color = Color3.fromHex("#e6f4ff")
+	light.Parent = orb
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Rate = 70
+	sparks.Lifetime = NumberRange.new(0.25, 0.6)
+	sparks.Speed = NumberRange.new(6, 14)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Color = ColorSequence.new(ca, cd)
+	sparks.Parent = orb
+	local la, ta = headLabel(ca)
+	local ld, td = headLabel(cd)
+	sc.textA, sc.textD = ta, td
+	sc.beamA, sc.beamD, sc.orb = beamA, beamD, orb
+	for _, x in { beamA, beamD, orb, la, ld } do
+		table.insert(sc.parts, x)
+	end
+	duelLabels(sc)
+	-- the tap button, for the people in the duel
+	local mine = myIdx()
+	if mine == aIdx or mine == dIdx then
+		local push = if mine == aIdx then 1 else -1 -- toward the other magician
+		local btn
+		btn = Ui.button({
+			Size = UDim2.fromOffset(280, 100),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -100),
+			Text = "⚡ TAP TAP TAP! ⚡",
+			BackgroundColor3 = Color3.fromHex("#ffa21a"),
+			ZIndex = 40,
+			Parent = ui.gui,
+		}, function()
+			Act:FireServer("tap")
+			sc.nudge += push * 0.07
+			Sfx.play("hop")
+			btn.Size = UDim2.fromOffset(300, 108)
+			TweenService:Create(btn, TweenInfo.new(0.12), { Size = UDim2.fromOffset(280, 100) }):Play()
+		end)
+		sc.tapBtn = btn
+		ui:showBanner("⚡ Tap the button fast to power up your spell!", 2.4)
+	end
+	local function beam(part: BasePart, from: Vector3, to: Vector3, t: number)
+		local len = (to - from).Magnitude
+		local w = 0.35 + math.abs(math.sin(t * 25)) * 0.25
+		part.Size = V(w, w, math.max(0.1, len))
+		part.CFrame = CFrame.lookAt((from + to) / 2, to)
+	end
+	sc.conn = RunService.RenderStepped:Connect(function(dt)
+		local t = os.clock() - sc.t0
+		local A, D = pieces[aIdx], pieces[dIdx]
+		if not A or not D then
+			return
+		end
+		local wa = A.pos + V(0, 6, 0) - axis * 1.3
+		local wd = D.pos + V(0, 6, 0) + axis * 1.3
+		-- s > 0 pushes the ball toward D
+		local powA = sc.sa + sc.ta * 0.25
+		local powD = sc.sd + sc.td * 0.25
+		local goal = sc.finish or (math.clamp((powA - powD) / (powA + powD + 2), -0.6, 0.6) + sc.nudge)
+		sc.nudge *= math.exp(-dt * 3)
+		sc.s += (goal - sc.s) * (1 - math.exp(-dt * (if sc.finish then 7 else 2.5)))
+		local wobble = if sc.finish then 0 else math.sin(t * 7) * 0.07 + math.sin(t * 13) * 0.03
+		local k = math.clamp(0.5 + (sc.s + wobble) * 0.5, 0.03, 0.97)
+		local mid = wa:Lerp(wd, k)
+		local size = 2.2 + math.sin(t * 20) * 0.3 + math.min(t, 3) * 0.25
+		orb.Size = V(size, size, size)
+		orb.CFrame = CF(mid)
+		if not sc.finish then
+			beam(beamA, wa, mid, t)
+			beam(beamD, wd, mid, t + 0.3)
+		end
+		la.CFrame = CF(A.pos + V(0, 12.5, 0))
+		ld.CFrame = CF(D.pos + V(0, 12.5, 0))
+	end)
+	-- crackle now and then
+	task.spawn(function()
+		while duelScene == sc and not sc.finish do
+			Sfx.play("clang")
+			burst(orb.Position, { Color3.fromHex("#ffffff"), ca, cd }, 12, 16, 0.4)
+			task.wait(0.7 + math.random() * 0.4)
+		end
+	end)
+end
+
+local function finishDuel(aIdx: number, dIdx: number, sa: number, sd: number, winnerIdx: number?)
+	if not duelScene then
+		startDuel(aIdx, dIdx, sa, sd, 0)
+		task.wait(0.6)
+	end
+	local sc = duelScene
+	if not sc then
+		return
+	end
+	if sc.tapBtn then
+		sc.tapBtn:Destroy()
+		sc.tapBtn = nil
+	end
+	sc.sa, sc.sd = sa, sd
+	sc.textA.Text = `🗡️ {sa}`
+	sc.textD.Text = `🗡️ {sd}`
+	local loserIdx = if winnerIdx == aIdx then dIdx else aIdx
+	-- the ball shoots into the loser
+	sc.finish = if loserIdx == dIdx then 1.2 else -1.2
+	sc.beamA.Transparency = 1
+	sc.beamD.Transparency = 1
+	task.wait(0.45)
+	local L, W = pieces[loserIdx], pieces[winnerIdx or aIdx]
+	if L then
+		Sfx.play("glass")
+		burst(L.pos + V(0, 6, 0), { Color3.fromHex("#ffffff"), Color3.fromHex("#bfe8ff"), Color3.fromHex("#ffd36b") }, 120, 30, 0.8)
+		setPose(loserIdx, "hit", 1.8)
+		orbit(loserIdx, "⭐", 4, 2.2)
+		sc.orb.Transparency = 1
+		local pe = sc.orb:FindFirstChildOfClass("ParticleEmitter")
+		if pe then
+			pe.Enabled = false
+		end
+	end
+	if W and winnerIdx and snap then
+		setPose(winnerIdx, "cheer", 1.8)
+		floatText(W.pos + V(0, 15, 0), `🏆 {snap.players[winnerIdx].name} wins!`, Color3.fromHex("#ffd36b"), 2.2, 14)
+		burst(W.pos + V(0, 8, 0), { Color3.fromHex("#ff5c8a"), Color3.fromHex("#ffd36b"), Color3.fromHex("#6fd8ff") }, 50, 16)
+	end
+	task.wait(1.7)
+	if duelScene == sc then
+		endDuelScene()
+	end
+end
+
+-- emoji reactions over a magician's head
+local EMOTES = { "👏", "😂", "😮", "😡", "❤️", "🎉" }
+local function showEmote(idx: number, n: number)
+	local pc = pieces[idx]
+	local e = EMOTES[n]
+	if not pc or not e then
+		return
+	end
+	Sfx.play("hop")
+	floatText(pc.pos + V(0, 12, 0), e, nil, 2.2, 5)
+end
 
 ----------------------------------------------------------------------
 -- the big 3D die that floats next to the wizard whose turn it is
@@ -1057,6 +1417,26 @@ local function itemName(it)
 	return `{def.emoji} {def.name}` .. (if def.tiers then " " .. (({ "I", "II", "III", "IV", "V" })[it.tier] or tostring(it.tier)) else "")
 end
 
+-- what an item does, in a short sentence (shown in the bag)
+local ORD = { "1st", "2nd", "3rd", "4th", "5th" }
+local function describeItem(it)
+	local d = data.items
+	if it.type == "potion" then
+		return `Any rival (not on a safe tile) loses {it.tier} turn{if it.tier > 1 then "s" else ""}. {data.potionKinds[it.kind].note}`
+	elseif it.type == "wings" then
+		return `Fly to the {ORD[it.tier] or it.tier} checkpoint ahead (instead of rolling).`
+	elseif it.type == "cane" then
+		return `Knock any rival (not on a safe tile) back {d.cane.knockback[it.tier]} tiles.`
+	elseif it.type == "boots" then
+		return `Your next roll counts x{d.boots.multiplier[it.tier]}.`
+	elseif it.type == "shield" then
+		return `Blocks the next bad thing for {d.shield.steps} steps.`
+	elseif it.type == "trap" then
+		return "Hide it on your tile: the next rival who stops there loses a turn."
+	end
+	return ""
+end
+
 local function progressOf(p)
 	return board.byId[p.node].progress
 end
@@ -1073,9 +1453,9 @@ local function openBag()
 	end
 	local opts = {}
 	for k, it in p.items do
-		table.insert(opts, { id = tostring(k), label = itemName(it) })
+		table.insert(opts, { id = tostring(k), label = itemName(it), about = describeItem(it) })
 	end
-	ui:ask("🎒 Your magic bag", "Pick an item to use.", opts, function(id)
+	ui:ask("🎒 Your magic bag", "Pick an item to use. Each one says what it does.", opts, function(id)
 		local k = tonumber(id)
 		local it = p.items[k]
 		if not it then
@@ -1109,7 +1489,7 @@ local function openBag()
 					})
 				end
 			end
-			local body = if any then "Who gets it? The camera flies over to show what happens." else "Nobody can be hit right now: rivals on the start or a Safe Checkpoint are protected."
+			local body = describeItem(it) .. "\n" .. (if any then "Who gets it? The camera flies over to show what happens." else "Nobody can be hit right now: rivals on the start or a Safe Checkpoint are protected.")
 			ui:ask(`{itemName(it)}`, body, targets, function(tid)
 				Act:FireServer("use", k, tonumber(tid))
 			end, "Cancel")
@@ -1119,10 +1499,14 @@ local function openBag()
 	end, "Close")
 end
 
+local emoteBar = nil
 local function refreshButtons()
 	if not snap or snap.over then
 		ui:setRoll(false)
 		ui:setBag(false, 0)
+		if emoteBar then
+			emoteBar.Visible = false
+		end
 		return
 	end
 	local i = myIdx()
@@ -1132,6 +1516,9 @@ local function refreshButtons()
 		return
 	end
 	local p = snap.players[i]
+	if emoteBar then
+		emoteBar.Visible = true
+	end
 	ui:setBag(true, #p.items)
 	ui:setRoll(waitingRoll == i, `🎲 Roll, {p.name}`)
 end
@@ -1213,8 +1600,20 @@ end
 handlers.fx = function(kind, nodeId, extra)
 	fx(kind, nodeId, extra)
 end
-handlers.duel = function(a, d, sa, sd)
-	duel(a, d, sa, sd)
+handlers.duelTap = function(a, d, sa, sd, secs)
+	task.spawn(startDuel, a, d, sa, sd, secs)
+end
+handlers.duelTaps = function(ta, td)
+	if duelScene then
+		duelScene.ta, duelScene.td = ta, td
+		duelLabels(duelScene)
+	end
+end
+handlers.duel = function(a, d, sa, sd, winner)
+	task.spawn(finishDuel, a, d, sa, sd, winner)
+end
+handlers.emote = function(idx, n)
+	showEmote(idx, n)
 end
 handlers.spotlight = function(a, t, info)
 	task.spawn(spotlight, a, t, info)
@@ -1317,6 +1716,28 @@ ui = Ui.new({
 		Act:FireServer(if seated then "leaveSeat" else "seat")
 	end,
 })
+
+-- emoji reactions: tap one and it pops up over your magician for everyone to see
+do
+	local bar = Instance.new("Frame")
+	bar.Name = "Emotes"
+	bar.Size = UDim2.fromOffset(6 * 50, 50)
+	bar.AnchorPoint = Vector2.new(0.5, 1)
+	bar.Position = UDim2.new(0.5, 0, 1, -12)
+	bar.BackgroundTransparency = 1
+	bar.Visible = false
+	bar.Parent = ui.gui
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.Padding = UDim.new(0, 4)
+	list.Parent = bar
+	for n, e in EMOTES do
+		Ui.button({ Size = UDim2.fromOffset(46, 46), Text = e, BackgroundColor3 = Color3.fromHex("#2b1b4a"), LayoutOrder = n, Parent = bar }, function()
+			Act:FireServer("emote", n)
+		end)
+	end
+	emoteBar = bar
+end
 Sfx.startMusic()
 ui:setCamera(camMode)
 task.spawn(Shop.init, {
@@ -1396,7 +1817,7 @@ RunService.RenderStepped:Connect(function(dt)
 		rigCam:setFocus(fp.pos, y)
 		updateDie(t, fp.pos, fp.yaw:Cross(V(0, 1, 0)))
 	end
-	die.Transparency = if fp then 0 else 1
+	die.Transparency = if fp and not duelScene then 0 else 1
 	local golden = snap ~= nil and snap.players[focusIdx] ~= nil and Shop.owns(snap.players[focusIdx].userId, "GoldenDice")
 	if golden ~= dieGolden then
 		dieGolden = golden

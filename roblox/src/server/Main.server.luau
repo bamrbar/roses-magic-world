@@ -183,8 +183,39 @@ end
 function io.fx(kind, nodeId, extra)
 	ev("fx", kind, nodeId, extra)
 end
-function io.duel(a, d, sa, sd)
-	ev("duel", a.idx, d.idx, sa, sd)
+-- Duel power-up: for a few seconds each duelist taps a button; bots tap on their own.
+-- 8 taps give +1, 18 taps give +2.
+local duelTap = nil
+function io.duelTap(a, d, sa, sd)
+	local humans = playerOf(a) ~= nil or playerOf(d) ~= nil
+	local secs = if humans then TIMING.duelTap else 2.4
+	duelTap = { taps = { [a.idx] = 0, [d.idx] = 0 } }
+	ev("duelTap", a.idx, d.idx, sa, sd, secs)
+	local botRate = {}
+	for _, q in { a, d } do
+		if not playerOf(q) then
+			botRate[q.idx] = 0.55 + math.random() * 0.35
+		end
+	end
+	local t0 = os.clock()
+	while os.clock() - t0 < secs do
+		task.wait(0.2)
+		for idx, r in botRate do
+			if math.random() < r then
+				duelTap.taps[idx] += 1
+			end
+		end
+		Ev:FireAllClients("duelTaps", { duelTap.taps[a.idx], duelTap.taps[d.idx] })
+	end
+	local ta, td = duelTap.taps[a.idx], duelTap.taps[d.idx]
+	duelTap = nil
+	local function bonus(n)
+		return if n >= 18 then 2 elseif n >= 8 then 1 else 0
+	end
+	return bonus(ta), bonus(td)
+end
+function io.duel(a, d, sa, sd, winnerIdx)
+	ev("duel", a.idx, d.idx, sa, sd, winnerIdx)
 	task.wait(TIMING.duel)
 end
 function io.spotlight(a, t, info)
@@ -284,17 +315,27 @@ end
 -- Messages from players
 ----------------------------------------------------------------------
 local lastAct: { [number]: number } = {}
+local lastTap: { [number]: number } = {}
+local lastEmote: { [number]: number } = {}
+local EMOTES = 6
 
 Act.OnServerEvent:Connect(function(player: Player, kind: unknown, a: unknown, b: unknown)
 	if type(kind) ~= "string" then
 		return
 	end
-	-- simple rate limit
+	-- simple rate limit (taps have their own, faster one)
 	local now = os.clock()
-	if lastAct[player.UserId] and now - lastAct[player.UserId] < 0.12 then
-		return
+	if kind == "tap" then
+		if lastTap[player.UserId] and now - lastTap[player.UserId] < 0.07 then
+			return
+		end
+		lastTap[player.UserId] = now
+	else
+		if lastAct[player.UserId] and now - lastAct[player.UserId] < 0.12 then
+			return
+		end
+		lastAct[player.UserId] = now
 	end
-	lastAct[player.UserId] = now
 
 	if kind == "hello" then
 		Ev:FireClient(player, "lobby", { lobbyState() })
@@ -345,7 +386,17 @@ Act.OnServerEvent:Connect(function(player: Player, kind: unknown, a: unknown, b:
 		return
 	end
 
-	if kind == "roll" then
+	if kind == "tap" then
+		if duelTap and duelTap.taps[me.idx] then
+			duelTap.taps[me.idx] += 1
+		end
+	elseif kind == "emote" then
+		if type(a) ~= "number" or (lastEmote[player.UserId] and now - lastEmote[player.UserId] < 0.8) then
+			return
+		end
+		lastEmote[player.UserId] = now
+		Ev:FireAllClients("emote", { me.idx, math.clamp(math.floor(a), 1, EMOTES) })
+	elseif kind == "roll" then
 		if pending.roll and pending.roll.idx == me.idx and not game_.busy then
 			pending.roll.result = "roll"
 		end
@@ -387,6 +438,8 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	lastAct[player.UserId] = nil
+	lastTap[player.UserId] = nil
+	lastEmote[player.UserId] = nil
 	if game_ then
 		for _, p in game_.players do
 			if p.userId == player.UserId and not p.isBot then
