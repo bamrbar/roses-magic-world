@@ -242,7 +242,7 @@ function Ui.new(handlers)
 	text({
 		Size = UDim2.new(1, 0, 0, 40),
 		Position = UDim2.fromOffset(0, 52),
-		Text = "Roll the die, grab magic items, beat wild animals and race to Rose's Castle!",
+		Text = "Roll the die, grab magic items, outsmart magic creatures and race to Rose's Castle!",
 		Font = Enum.Font.Gotham,
 		TextColor3 = C("#e8dcff"),
 		ZIndex = 11,
@@ -255,7 +255,7 @@ function Ui.new(handlers)
 		ZIndex = 11,
 		Parent = self.lobby,
 	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
-	text({ Size = UDim2.new(0, 180, 1, 0), Text = "Wizards in the race", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = countRow })
+	text({ Size = UDim2.new(0, 180, 1, 0), Text = "Magicians in the race", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = countRow })
 	self.countButtons = {}
 	for n = 2, 4 do
 		self.countButtons[n] = button({ Size = UDim2.fromOffset(56, 46), Text = tostring(n), BackgroundColor3 = INK, ZIndex = 11, Parent = countRow }, function()

@@ -22,6 +22,8 @@ local data = require(RMW:WaitForChild("GameData"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Paint = require(script.Parent:WaitForChild("Paint"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
 
 local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
 local Ev: RemoteEvent = remotes:WaitForChild("Ev")
@@ -213,6 +215,19 @@ local function slotOffset(idx: number, nodeId: string)
 	return V(math.cos(a) * 3.2, 0, math.sin(a) * 3.2)
 end
 
+-- painted picture heights in studs (the web sizes times Config.SCALE)
+local MAGE_H = { rose = 9.2, teal = 9.8, sunny = 9.2, violet = 8.6 }
+local CREATURE = { bobcat = "animal-bobcat", snake = "animal-snake", crocodile = "animal-crocodile", panther = "animal-panther", jaguar = "animal-panther", lion = "animal-lion", spider = "animal-spider" }
+local CREATURE_H = { ["animal-lion"] = 12.8, ["animal-spider"] = 12.8, ["animal-crocodile"] = 9.6, ["animal-panther"] = 9.6 }
+
+local function fadePiece(pc, k: number)
+	if pc.sprite then
+		pc.sprite.img.ImageTransparency = k
+	else
+		pc.rig:setTransparency(k)
+	end
+end
+
 local function makePiece(idx: number, p)
 	local ch = Config.CHARACTERS[p.character or idx] or Config.CHARACTERS[1]
 	local rig = Models.wizard(ch, fxFolder)
@@ -247,6 +262,37 @@ local function makePiece(idx: number, p)
 	pc.fire.Size = 5
 	pc.fire.Heat = 9
 	pc.fire.Parent = rig.parts[3]
+	-- the painted magician stands in for the part-built wizard
+	pc.mage = ch.key
+	pc.sprite = Paint.new(`mage-{ch.key}-idle`, MAGE_H[ch.key] or 9, 24 / 860)
+	if pc.sprite then
+		rig:setTransparency(1)
+		tag.StudsOffsetWorldSpace = V(0, (MAGE_H[ch.key] or 9) + 2 + (idx - 1) * 1.8, 0) -- stacked, so names on one tile stay readable
+		if ch.key == "violet" then
+			-- a soft glow around the floating crescent moon
+			local glow = Instance.new("PointLight")
+			glow.Color = Color3.fromHex("#ffe9a8")
+			glow.Range = 14
+			glow.Brightness = 1.2
+			glow.Parent = pc.sprite.part
+		end
+		local sp = Instance.new("ParticleEmitter")
+		sp.Enabled = false
+		sp.Rate = 40
+		sp.Lifetime = NumberRange.new(0.6, 1.1)
+		sp.Speed = NumberRange.new(1, 3)
+		sp.SpreadAngle = Vector2.new(180, 180)
+		sp.LightEmission = 1
+		sp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+		sp.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHex("#ff5c8a")),
+			ColorSequenceKeypoint.new(0.33, Color3.fromHex("#ffd36b")),
+			ColorSequenceKeypoint.new(0.66, Color3.fromHex("#7ad8ff")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#b48cff")),
+		})
+		sp.Parent = pc.sprite.part
+		pc.sparkle = sp
+	end
 	pieces[idx] = pc
 	return pc
 end
@@ -271,7 +317,18 @@ local function syncPieces()
 			pc.target = tilePos(p.node) + slotOffset(i, p.node)
 		end
 		local stIcon = if p.status then ({ asleep = "💤", burned = "🔥", sneezing = "🤧", stunned = "💫" })[p.status.type] or "⏳" else nil
-		pc.tag.Text = `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "") .. (if stIcon then `  {stIcon}{p.status.turns}` else "")
+		local vip = Shop.owns(p.userId, "FestivalVIP")
+		pc.tag.TextColor3 = if vip then Color3.fromHex("#ffd36b") else Color3.fromHex(p.color)
+		pc.trail = Shop.owns(p.userId, "SparkleTrail")
+		if vip and pc.sprite and not pc.vipGlow then
+			local g = Instance.new("PointLight")
+			g.Color = Color3.fromHex("#ffd36b")
+			g.Range = 12
+			g.Brightness = 1.4
+			g.Parent = pc.sprite.part
+			pc.vipGlow = g
+		end
+		pc.tag.Text = (if vip then "👑 " else "") .. `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "") .. (if stIcon then `  {stIcon}{p.status.turns}` else "")
 		local st = if p.status then p.status.type else nil
 		if p.finished then
 			st = "cheer"
@@ -306,7 +363,13 @@ local function buildHazards()
 			local side = dir:Cross(V(0, 1, 0)).Unit
 			local spot = V(pos.X, Config.GROUND_Y, pos.Z) + side * 8
 			local cf = CFrame.lookAt(spot, V(pos.X, Config.GROUND_Y, pos.Z))
-			hazardRigs[n.id] = { rig = rig, cf = cf, attackT = -10, hurtT = -10 }
+			hazardRigs[n.id] = { rig = rig, cf = cf, attackT = -10, hurtT = -10, tile = V(pos.X, Config.GROUND_Y, pos.Z) }
+			local art = CREATURE[n.hazard]
+			local sp = art and Paint.new(art, CREATURE_H[art] or 8.4)
+			if sp then
+				hazardRigs[n.id].sprite = sp
+				rig:setTransparency(1)
+			end
 			-- a little scene around each one
 			if n.hazard == "spider" then
 				for k = 0, 7 do
@@ -325,6 +388,119 @@ local function buildHazards()
 	end
 end
 
+-- the painted night festival: landmarks at special tiles, festival props scattered on the grass,
+-- and painted pictures over the item tiles (the Roblox twin of placeArt in web/src/art.js)
+local ITEM_ART = { sword = "item-sword", potion = "item-potion-sleep", wings = "item-wings", cane = "item-cane", boots = "item-boots", shield = "item-crown-shield", trap = "item-trap" }
+local PROPS = {
+	{ "prop-lantern-tree", 20, true },
+	{ "prop-mushroom-house", 15, true },
+	{ "prop-snail-stall", 12, true },
+	{ "prop-drum-frog", 9, false },
+	{ "prop-fish-pond", 8, false },
+	{ "prop-cake-cart", 10, true },
+	{ "prop-bamboo", 18, false },
+	{ "prop-pine", 22, false },
+	{ "prop-pine", 18, false },
+}
+local function glowAt(s, h: number)
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromHex("#ffb860")
+	l.Range = 22
+	l.Brightness = 1.6
+	l.Shadows = false
+	local a = Instance.new("Attachment")
+	a.Position = V(0, h * 0.55, 0)
+	a.Parent = s.part
+	l.Parent = a
+end
+local function placeFestival()
+	local terrainOnly = RaycastParams.new()
+	terrainOnly.FilterType = Enum.RaycastFilterType.Include
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	local function ground(x: number, z: number): (number?, Enum.Material?)
+		local r = workspace:Raycast(V(x, 300, z), V(0, -600, 0), terrainOnly)
+		if not r then
+			return nil, nil
+		end
+		return r.Position.Y, r.Material
+	end
+	local function nearRoad(x: number, z: number, d: number): boolean
+		for _, n in board.nodes do
+			local dx, dz = n.x * S - x, n.z * S - z
+			if dx * dx + dz * dz < d * d then
+				return true
+			end
+		end
+		return false
+	end
+	-- landmarks beside special tiles
+	local LAND = { checkpoint = { "prop-crystal-checkpoint", 18, 12 }, start = { "prop-dragon-gate", 18, 13 }, finish = { "prop-castle", 56, 40 }, portal = { "prop-portal", 12, 9 }, fork = { "prop-signpost", 10.4, 7.5 } }
+	for _, n in board.nodes do
+		local L = LAND[n.kind]
+		if L then
+			local pos = tilePos(n.id)
+			local side = tileDir(n.id):Cross(V(0, 1, 0)).Unit
+			local spot = V(pos.X, 0, pos.Z) - side * L[3]
+			local y = ground(spot.X, spot.Z) or Config.GROUND_Y
+			local sp = Paint.new(L[1], L[2])
+			if sp then
+				Paint.place(sp, V(spot.X, y, spot.Z))
+				if n.kind == "start" or n.kind == "checkpoint" then
+					glowAt(sp, L[2])
+				end
+			end
+		end
+		if n.kind == "item" and n.item and ITEM_ART[n.item] then
+			local tile = island:FindFirstChild("Tiles") and island.Tiles:FindFirstChild("Tile_" .. n.id)
+			local icon = tile and tile:FindFirstChild("ItemIcon", true)
+			local sp = Paint.new(ITEM_ART[n.item], 5.5)
+			if sp then
+				Paint.place(sp, tilePos(n.id) + V(0, 1.2, 0))
+				if icon then
+					for _, g in icon:GetChildren() do
+						if g:IsA("BillboardGui") then
+							g.Enabled = false
+						end
+					end
+				end
+			end
+		end
+	end
+	-- festival props on open grass
+	local rng = Random.new(7)
+	local placed, tries, used = 0, 0, {}
+	while placed < 46 and tries < 900 do
+		tries += 1
+		local a, r = rng:NextNumber() * math.pi * 2, math.sqrt(rng:NextNumber()) * radius * 0.88
+		local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
+		local y, mat = ground(x, z)
+		local ok = y ~= nil and mat ~= Enum.Material.Water and mat ~= Enum.Material.Sand and not nearRoad(x, z, 11)
+		if ok then
+			for _, q in used do
+				if (q - V(x, 0, z)).Magnitude < 14 then
+					ok = false
+					break
+				end
+			end
+		end
+		if ok then
+			local P = PROPS[1 + (placed % #PROPS)]
+			local sp = Paint.new(P[1], P[2] * (0.85 + rng:NextNumber() * 0.3))
+			if sp then
+				Paint.place(sp, V(x, y :: number, z))
+				if P[3] and placed < 24 then
+					glowAt(sp, P[2])
+				end
+			end
+			table.insert(used, V(x, 0, z))
+			placed += 1
+		end
+		if tries % 60 == 0 then
+			task.wait()
+		end
+	end
+end
+
 local wildRigs = {} -- id -> {rig, pos, target, yaw}
 local function syncWildlife()
 	if not snap then
@@ -335,13 +511,20 @@ local function syncWildlife()
 		if not wr then
 			local rig = if w.kind == "crocodile" then Models.crocodile(fxFolder) else Models.bigCat("jaguar", fxFolder)
 			wr = { rig = rig, pos = tilePos(w.node), yaw = V(1, 0, 0) }
+			local art = CREATURE[w.kind]
+			wr.sprite = art and Paint.new(art, CREATURE_H[art] or 8.4)
 			wildRigs[w.id] = wr
 		end
 		local n = board.byId[w.node]
 		local side = tileDir(w.node):Cross(V(0, 1, 0)).Unit
 		wr.target = V(n.x * S, Config.GROUND_Y - (if w.kind == "crocodile" then 0.8 else 0), n.z * S) - side * 4.5
 		wr.away = w.away
-		wr.rig:setTransparency(if w.away then 1 else 0)
+		if wr.sprite then
+			wr.rig:setTransparency(1)
+			Paint.show(wr.sprite, not w.away)
+		else
+			wr.rig:setTransparency(if w.away then 1 else 0)
+		end
 	end
 end
 
@@ -366,6 +549,20 @@ dragonLight.Range = 40
 dragonLight.Brightness = 0
 dragonLight.Parent = dragon.mouth
 local breathUntil, nextBreath = 0, os.clock() + 8
+-- the painted dragon rides on the part-built dragon's path; a lantern whale drifts the other way
+local dragonSprite = Paint.new("fly-dragon", 22, 0.5)
+if dragonSprite then
+	dragon:setTransparency(1)
+end
+local whale = Paint.new("fly-lantern-whale", 26, 0.5)
+local whalePrev = center
+if whale then
+	local wl = Instance.new("PointLight")
+	wl.Color = Color3.fromHex("#ffc070")
+	wl.Range = 40
+	wl.Brightness = 2
+	wl.Parent = whale.part
+end
 
 local lanterns = {}
 do
@@ -408,7 +605,7 @@ local function syncWeather()
 	if atm then
 		TweenService:Create(atm, TweenInfo.new(2), { Density = if snap.weather.fog > 0 then 0.45 elseif snap.weather.rain > 0 then 0.38 else 0.28 }):Play()
 	end
-	TweenService:Create(Lighting, TweenInfo.new(2), { Brightness = if snap.weather.rain > 0 then 1.4 else 2.4 }):Play()
+	TweenService:Create(Lighting, TweenInfo.new(2), { Brightness = if snap.weather.rain > 0 then 1.5 else 2.2 }):Play()
 end
 
 -- traps are only shown to the player who set them
@@ -483,7 +680,7 @@ local function teleport(idx: number, fromId: string, toId: string, how: string)
 			local pc = pieces[idx]
 			burst(from + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 60, 18)
 			if pc then
-				pc.rig:setTransparency(0.7)
+				fadePiece(pc, 0.7)
 			end
 			task.wait(TIMING.portal * 0.45)
 			if pc then
@@ -491,7 +688,7 @@ local function teleport(idx: number, fromId: string, toId: string, how: string)
 				pc.target = to
 				burst(to + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 60, 18)
 				task.wait(0.15)
-				pc.rig:setTransparency(0)
+				fadePiece(pc, 0)
 			end
 		end)
 	else
@@ -559,6 +756,25 @@ local function openChestFx(nodeId: string, pos: Vector3, info)
 	end
 	local top = (if hinge then hinge.Position else pos + V(0, 1.5, 0))
 	burst(top + V(0, 0.5, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a"), Color3.fromHex("#ffffff") }, 70, 18)
+	-- the painted item rises out of the chest (or above the tile) and fades
+	local key = if info.item == "potion" and info.kind then `item-potion-{info.kind}` elseif info.item then ITEM_ART[info.item] else nil
+	local pic = key and Paint.new(key, 5)
+	if pic then
+		task.spawn(function()
+			local base = top + V(0, if hinge then 0.5 else 8, 0)
+			local t0 = os.clock()
+			while true do
+				local k = math.min(1, (os.clock() - t0) / 2.4)
+				Paint.place(pic, base + V(0, (1 - (1 - math.min(1, k * 2)) ^ 3) * 5, 0))
+				pic.img.ImageTransparency = math.max(0, (k - 0.75) * 4)
+				if k >= 1 then
+					break
+				end
+				RunService.RenderStepped:Wait()
+			end
+			pic.part:Destroy()
+		end)
+	end
 	if info.label then
 		Sfx.play("found")
 		floatText(top + V(0, 2, 0), info.label, Color3.fromHex("#fff6c8"), 2.6, 16)
@@ -801,6 +1017,12 @@ local DIE_UP = {
 	[4] = CFrame.Angles(0, 0, -math.pi / 2),
 }
 local dieState = { value = 1, rollT = -10, dur = 1 }
+-- Golden Dice (shop): a shiny gold die with sparkles for its owner's rolls
+local dieGolden = false
+local dieSparkle = Instance.new("Sparkles")
+dieSparkle.SparkleColor = Color3.fromHex("#fff0a0")
+dieSparkle.Enabled = false
+dieSparkle.Parent = die
 local function rollDie3D(face: number, dur: number)
 	dieState.value = face
 	dieState.rollT = os.clock()
@@ -1097,7 +1319,16 @@ ui = Ui.new({
 })
 Sfx.startMusic()
 ui:setCamera(camMode)
+task.spawn(Shop.init, {
+	gui = ui.gui,
+	center = center,
+	radius = radius,
+	banner = function(msg: string, secs: number)
+		ui:showBanner(msg, secs)
+	end,
+})
 buildHazards()
+task.spawn(placeFestival)
 
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
@@ -1114,6 +1345,30 @@ RunService.RenderStepped:Connect(function(dt)
 		local look = pc.yaw
 		local cf = CFrame.lookAt(pc.pos, pc.pos + look) * CFrame.Angles(0, pc.spin or 0, 0)
 		pc.rig:update(cf)
+		if pc.sprite then
+			local pose = pc.rig.pose or "idle"
+			local cam = workspace.CurrentCamera
+			local p = "idle"
+			if pose == "asleep" then
+				p = "sleep"
+			elseif pose == "hit" or pose == "burned" or pose == "sneezing" or pose == "tripped" then
+				p = "hit"
+			elseif pose == "cast" then
+				p = "cast"
+			elseif pc.moving or pose == "cheer" then
+				p = "hop"
+			elseif cam and look:Dot(V(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z).Unit) > 0.55 then
+				p = "back" -- seen from behind (the follow camera)
+			end
+			-- the casting pictures face left: mirror them when the magician faces right on screen
+			local flip = p == "cast" and cam ~= nil and look:Dot(cam.CFrame.RightVector) > 0
+			local k = if pc.moving then 1 + math.abs(math.sin(t * 9)) * 0.06 else 1 + math.sin(t * (if p == "sleep" then 1.5 else 2.6) + i) * 0.025
+			Paint.set(pc.sprite, `mage-{pc.mage}-{p}`, flip, k)
+			Paint.place(pc.sprite, pc.pos)
+			if pc.sparkle then
+				pc.sparkle.Enabled = pc.trail == true and pc.moving
+			end
+		end
 	end
 	-- camera focus: the wizard whose turn it is
 	local fp = pieces[focusIdx]
@@ -1130,6 +1385,9 @@ RunService.RenderStepped:Connect(function(dt)
 					d.Enabled = not hide
 				end
 			end
+			if pc.sprite then
+				Paint.show(pc.sprite, not hide)
+			end
 		end
 	end
 	rigCam.ignore = { fxFolder, island:FindFirstChild("Tiles") or fxFolder }
@@ -1139,6 +1397,13 @@ RunService.RenderStepped:Connect(function(dt)
 		updateDie(t, fp.pos, fp.yaw:Cross(V(0, 1, 0)))
 	end
 	die.Transparency = if fp then 0 else 1
+	local golden = snap ~= nil and snap.players[focusIdx] ~= nil and Shop.owns(snap.players[focusIdx].userId, "GoldenDice")
+	if golden ~= dieGolden then
+		dieGolden = golden
+		die.Color = if golden then Color3.fromHex("#ffcf3a") else Color3.fromHex("#fff4f8")
+		die.Material = if golden then Enum.Material.Foil else Enum.Material.SmoothPlastic
+		dieSparkle.Enabled = golden
+	end
 	rigCam:update(dt)
 	rainPart.CFrame = CF(rigCam.camera.CFrame.Position + V(0, 40, 0))
 	-- hazard animals
@@ -1152,6 +1417,12 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		h.rig.anim(h.rig, t, a)
 		h.rig:update(cf)
+		if h.sprite then
+			-- leap toward the tile when it attacks, breathe slowly otherwise
+			local pos = cf.Position:Lerp(h.tile, a * 0.55) + V(0, a * 3, 0)
+			Paint.place(h.sprite, pos)
+			Paint.set(h.sprite, nil, nil, 1 + math.sin(t * 2 + h.tile.X) * 0.03 + a * 0.12)
+		end
 	end
 	-- wandering wildlife
 	for _, w in wildRigs do
@@ -1164,6 +1435,9 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		w.rig.anim(w.rig, t, 0)
 		w.rig:update(CFrame.lookAt(w.pos, w.pos + w.yaw))
+		if w.sprite then
+			Paint.place(w.sprite, V(w.pos.X, Config.GROUND_Y, w.pos.Z))
+		end
 	end
 	-- dragon: a big figure-of-eight over the island
 	local u = t * 0.06
@@ -1183,6 +1457,19 @@ RunService.RenderStepped:Connect(function(dt)
 	dragonLight.Brightness = if breathing then 6 else 0
 	dragon.anim(dragon, t, if breathing then 1 else 0)
 	dragon:update(CFrame.lookAt(p0, p1) * CFrame.Angles(0, 0, bank))
+	local cam = workspace.CurrentCamera
+	if dragonSprite and cam then
+		Paint.place(dragonSprite, p0)
+		-- the picture faces right: mirror it when it flies to the left of the screen
+		Paint.set(dragonSprite, nil, vel:Dot(cam.CFrame.RightVector) < 0)
+	end
+	if whale and cam then
+		local wu = -t * 0.035
+		local wp = center + V(math.cos(wu) * radius * 0.55, 55 + math.sin(t * 0.4) * 4, math.sin(wu) * radius * 0.45)
+		Paint.place(whale, wp)
+		Paint.set(whale, nil, (wp - whalePrev):Dot(cam.CFrame.RightVector) < 0)
+		whalePrev = wp
+	end
 	-- lanterns
 	for _, l in lanterns do
 		l.part.CFrame = CF(l.base + V(math.sin(t * 0.2 + l.ph) * 2, math.sin(t * 0.6 + l.ph) * 1.2, math.cos(t * 0.17 + l.ph) * 2))

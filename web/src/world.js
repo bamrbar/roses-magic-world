@@ -683,7 +683,7 @@ export class World {
   async popItem(nodeId, info) {
     const p = this.tilePos(nodeId);
     const chest = this.chests && this.chests.get(nodeId);
-    const from = chest ? chest.position.clone().setY(TILE_Y + 0.4) : p.clone().setY(TILE_Y + 0.9);
+    const from = chest ? chest.position.clone().setY(TILE_Y + 0.4) : p.clone().setY(TILE_Y + 2.4);
     const art = this.story && this.artTex ? this.artTex : {};
     const spr = chest && chest.userData.sprite && chest.userData.sprite.visible ? chest.userData.sprite : null;
     if (spr && art['item-chest-open']) spr.material.map = art['item-chest-open'];

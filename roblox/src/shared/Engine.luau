@@ -428,12 +428,12 @@ function Engine:openChest(p)
 	p.stats.chests += 1
 	if kind == "sword" then
 		local n = if tier >= 5 then 3 elseif tier >= 3 then 2 else 1
-		self.io.fx("chest", p.node, { idx = p.idx, label = `🗡️ {n} sword{if n > 1 then "s" else ""}`, open = true })
+		self.io.fx("chest", p.node, { idx = p.idx, label = `🗡️ {n} sword{if n > 1 then "s" else ""}`, open = true, item = "sword" })
 		self.io.pause(1300)
 		self:giveSwords(p, n, "a Mystery Chest")
 	else
 		local item = self:makeItem(kind, tier)
-		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item), open = true })
+		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item), open = true, item = item.type, kind = item.kind })
 		self.io.pause(1300)
 		self:giveItem(p, item, "a Mystery Chest")
 	end
@@ -442,11 +442,11 @@ end
 
 function Engine:pickupItem(p, kind)
 	if kind == "sword" then
-		self.io.fx("chest", p.node, { idx = p.idx, label = "🗡️ 1 sword" })
+		self.io.fx("chest", p.node, { idx = p.idx, label = "🗡️ 1 sword", item = "sword" })
 		self:giveSwords(p, 1, "the road")
 	else
 		local item = self:makeItem(kind, self:weightedIndex(self.data.chest.tierWeights))
-		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item) })
+		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item), item = item.type, kind = item.kind })
 		self:giveItem(p, item, "the road")
 	end
 	self.io.pause(1200)

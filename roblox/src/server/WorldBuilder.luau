@@ -463,21 +463,30 @@ function WorldBuilder.build(data, board)
 		end
 	end
 	local atm = Instance.new("Atmosphere")
-	atm.Density = 0.28
-	atm.Offset = 0.15
-	atm.Color = C("#c7dbe8")
-	atm.Decay = C("#8aa5b8")
-	atm.Glare = 0.3
-	atm.Haze = 1.2
+	-- a painted festival night: dusk-purple haze, bright moonlight, glowing lanterns
+	Lighting.ClockTime = 18.2
+	Lighting.Brightness = 2.2
+	Lighting.Ambient = C("#6a5c9a")
+	Lighting.OutdoorAmbient = C("#b4a8dc")
+	Lighting.ExposureCompensation = 0.25
+	Lighting.EnvironmentDiffuseScale = 0.5
+	Lighting.EnvironmentSpecularScale = 0.4
+	atm.Density = 0.3
+	atm.Offset = 0.2
+	atm.Color = C("#9a86c8")
+	atm.Decay = C("#4a3a7a")
+	atm.Glare = 0.5
+	atm.Haze = 1.4
 	atm.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.6
-	bloom.Size = 30
-	bloom.Threshold = 1.4
+	bloom.Intensity = 0.8
+	bloom.Size = 28
+	bloom.Threshold = 1.1
 	bloom.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.12
-	cc.Contrast = 0.08
+	cc.Saturation = 0.22
+	cc.Contrast = 0.1
+	cc.TintColor = C("#f2ecff")
 	cc.Parent = Lighting
 	local rays = Instance.new("SunRaysEffect")
 	rays.Intensity = 0.06

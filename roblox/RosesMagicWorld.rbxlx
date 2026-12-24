@@ -38,6 +38,74 @@
       </Properties>
       <Item class="ModuleScript" referent="4">
         <Properties>
+          <string name="Name">Art</string>
+          <string name="Source"><![CDATA[--!strict
+-- Painted festival pictures uploaded to Roblox (same files as web/public/festival-art).
+-- Every picture is bottom-aligned on its canvas; magicians stand 24 px above the bottom edge.
+return {
+	["animal-bobcat"] = { id = "rbxassetid://88002999510509", w = 776, h = 776 },
+	["animal-crocodile"] = { id = "rbxassetid://79366585373754", w = 899, h = 899 },
+	["animal-lion"] = { id = "rbxassetid://106676668156660", w = 886, h = 886 },
+	["animal-panther"] = { id = "rbxassetid://108242386193861", w = 882, h = 882 },
+	["animal-snake"] = { id = "rbxassetid://79307283084308", w = 802, h = 802 },
+	["animal-spider"] = { id = "rbxassetid://135643395461890", w = 874, h = 874 },
+	["backdrop-sky"] = { id = "rbxassetid://96584067384507", w = 1536, h = 864 },
+	["fly-dragon"] = { id = "rbxassetid://122153477808314", w = 926, h = 926 },
+	["fly-lantern-whale"] = { id = "rbxassetid://74816868306616", w = 937, h = 937 },
+	["item-boots"] = { id = "rbxassetid://117987875986313", w = 858, h = 858 },
+	["item-cane"] = { id = "rbxassetid://129786511465796", w = 923, h = 923 },
+	["item-chest"] = { id = "rbxassetid://95089046905451", w = 824, h = 824 },
+	["item-chest-open"] = { id = "rbxassetid://108784052096327", w = 826, h = 826 },
+	["item-crown-shield"] = { id = "rbxassetid://84076896772192", w = 891, h = 891 },
+	["item-potion-fire"] = { id = "rbxassetid://118579642867319", w = 847, h = 847 },
+	["item-potion-pepper"] = { id = "rbxassetid://102474212351273", w = 802, h = 802 },
+	["item-potion-sleep"] = { id = "rbxassetid://128903048746934", w = 859, h = 859 },
+	["item-sword"] = { id = "rbxassetid://89446051238636", w = 945, h = 945 },
+	["item-trap"] = { id = "rbxassetid://131594379697844", w = 920, h = 920 },
+	["item-wings"] = { id = "rbxassetid://101409658766700", w = 903, h = 903 },
+	["mage-rose-back"] = { id = "rbxassetid://80742462509621", w = 858, h = 858 },
+	["mage-rose-cast"] = { id = "rbxassetid://128937506853022", w = 858, h = 858 },
+	["mage-rose-hit"] = { id = "rbxassetid://71942493750008", w = 858, h = 858 },
+	["mage-rose-hop"] = { id = "rbxassetid://108637067479918", w = 858, h = 858 },
+	["mage-rose-idle"] = { id = "rbxassetid://80828494660071", w = 858, h = 858 },
+	["mage-rose-sleep"] = { id = "rbxassetid://89080007806388", w = 858, h = 858 },
+	["mage-sunny-back"] = { id = "rbxassetid://81696513699351", w = 797, h = 797 },
+	["mage-sunny-cast"] = { id = "rbxassetid://79542933276031", w = 797, h = 797 },
+	["mage-sunny-hit"] = { id = "rbxassetid://81587233995983", w = 797, h = 797 },
+	["mage-sunny-hop"] = { id = "rbxassetid://131566445465375", w = 797, h = 797 },
+	["mage-sunny-idle"] = { id = "rbxassetid://85724284786421", w = 797, h = 797 },
+	["mage-sunny-sleep"] = { id = "rbxassetid://125637702078277", w = 797, h = 797 },
+	["mage-teal-back"] = { id = "rbxassetid://102536168773387", w = 879, h = 879 },
+	["mage-teal-cast"] = { id = "rbxassetid://132829209035798", w = 879, h = 879 },
+	["mage-teal-hit"] = { id = "rbxassetid://79222487774551", w = 879, h = 879 },
+	["mage-teal-hop"] = { id = "rbxassetid://89434710221942", w = 879, h = 879 },
+	["mage-teal-idle"] = { id = "rbxassetid://120305368821200", w = 879, h = 879 },
+	["mage-teal-sleep"] = { id = "rbxassetid://70516931313345", w = 879, h = 879 },
+	["mage-violet-back"] = { id = "rbxassetid://72759891596706", w = 849, h = 849 },
+	["mage-violet-cast"] = { id = "rbxassetid://137157546137554", w = 849, h = 849 },
+	["mage-violet-hit"] = { id = "rbxassetid://71261268405085", w = 849, h = 849 },
+	["mage-violet-hop"] = { id = "rbxassetid://127588965479555", w = 849, h = 849 },
+	["mage-violet-idle"] = { id = "rbxassetid://75527556252937", w = 849, h = 849 },
+	["mage-violet-sleep"] = { id = "rbxassetid://115563260167741", w = 849, h = 849 },
+	["prop-bamboo"] = { id = "rbxassetid://77220672381984", w = 859, h = 859 },
+	["prop-cake-cart"] = { id = "rbxassetid://109037098147887", w = 770, h = 770 },
+	["prop-castle"] = { id = "rbxassetid://125209396861132", w = 903, h = 903 },
+	["prop-crystal-checkpoint"] = { id = "rbxassetid://82497041229287", w = 838, h = 838 },
+	["prop-dragon-gate"] = { id = "rbxassetid://89350108599880", w = 954, h = 954 },
+	["prop-drum-frog"] = { id = "rbxassetid://90459252084900", w = 781, h = 781 },
+	["prop-fish-pond"] = { id = "rbxassetid://86061323404646", w = 868, h = 868 },
+	["prop-lantern-tree"] = { id = "rbxassetid://94988350178051", w = 840, h = 840 },
+	["prop-mushroom-house"] = { id = "rbxassetid://78780834495107", w = 800, h = 800 },
+	["prop-pine"] = { id = "rbxassetid://73867571588774", w = 934, h = 934 },
+	["prop-portal"] = { id = "rbxassetid://121802555741744", w = 904, h = 904 },
+	["prop-signpost"] = { id = "rbxassetid://139760626197754", w = 911, h = 911 },
+	["prop-snail-stall"] = { id = "rbxassetid://100690911390705", w = 822, h = 822 },
+}
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="5">
+        <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
 -- Things both the server and the players' screens need: world scale, the four
@@ -120,6 +188,16 @@ Config.TIMING = {
 	end,
 }
 
+-- The shop. Everything is just for looks or fun for everyone, never an advantage in the race,
+-- so races stay fair for kids. Set each id to the game pass / developer product id from the
+-- Creator Dashboard (Monetization); an item with id 0 shows as "coming soon".
+Config.SHOP = {
+	{ key = "GoldenDice", kind = "pass", id = 0, icon = "🎲", name = "Golden Dice", price = 49, about = "Your die turns shiny gold with sparkles." },
+	{ key = "SparkleTrail", kind = "pass", id = 0, icon = "🌈", name = "Sparkle Trail", price = 79, about = "Rainbow sparkles follow your magician on every hop." },
+	{ key = "FestivalVIP", kind = "pass", id = 0, icon = "👑", name = "Festival VIP", price = 149, about = "A golden name with a crown and a warm lantern glow around your magician." },
+	{ key = "LanternShow", kind = "product", id = 0, icon = "🏮", name = "Lantern Show", price = 25, about = "Fireworks and a sky full of lanterns for everyone in the race. Buy as often as you like." },
+}
+
 -- Seconds a player has to answer a question before the game picks for them.
 Config.ANSWER_TIMEOUT = 25
 Config.ROLL_TIMEOUT = 60
@@ -128,7 +206,7 @@ return Config
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="5">
+      <Item class="ModuleScript" referent="6">
         <Properties>
           <string name="Name">Engine</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -561,12 +639,12 @@ function Engine:openChest(p)
 	p.stats.chests += 1
 	if kind == "sword" then
 		local n = if tier >= 5 then 3 elseif tier >= 3 then 2 else 1
-		self.io.fx("chest", p.node, { idx = p.idx, label = `🗡️ {n} sword{if n > 1 then "s" else ""}`, open = true })
+		self.io.fx("chest", p.node, { idx = p.idx, label = `🗡️ {n} sword{if n > 1 then "s" else ""}`, open = true, item = "sword" })
 		self.io.pause(1300)
 		self:giveSwords(p, n, "a Mystery Chest")
 	else
 		local item = self:makeItem(kind, tier)
-		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item), open = true })
+		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item), open = true, item = item.type, kind = item.kind })
 		self.io.pause(1300)
 		self:giveItem(p, item, "a Mystery Chest")
 	end
@@ -575,11 +653,11 @@ end
 
 function Engine:pickupItem(p, kind)
 	if kind == "sword" then
-		self.io.fx("chest", p.node, { idx = p.idx, label = "🗡️ 1 sword" })
+		self.io.fx("chest", p.node, { idx = p.idx, label = "🗡️ 1 sword", item = "sword" })
 		self:giveSwords(p, 1, "the road")
 	else
 		local item = self:makeItem(kind, self:weightedIndex(self.data.chest.tierWeights))
-		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item) })
+		self.io.fx("chest", p.node, { idx = p.idx, label = self:itemName(item), item = item.type, kind = item.kind })
 		self:giveItem(p, item, "the road")
 	end
 	self.io.pause(1200)
@@ -1192,7 +1270,7 @@ return Engine
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="6">
+      <Item class="ModuleScript" referent="7">
         <Properties>
           <string name="Name">Layout</string>
           <string name="Source"><![CDATA[--!strict
@@ -1329,7 +1407,7 @@ return Layout
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="8">
         <Properties>
           <string name="Name">Models</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -1930,7 +2008,7 @@ return Models
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="8">
+      <Item class="ModuleScript" referent="9">
         <Properties>
           <string name="Name">GameData</string>
           <string name="Source">return {
@@ -1984,7 +2062,7 @@ return Models
 			bow = 3.2,
 			from = 74,
 			id = "C",
-			name = "Spider Pass",
+			name = "Hydra Pass",
 			tiles = {{
 				kind = "chest",
 			}, {
@@ -2248,33 +2326,33 @@ return Models
 	},
 	hazards = {
 		bobcat = {
-			emoji = "🐈",
-			name = "Bobcat",
+			emoji = "👺",
+			name = "Bramble Goblin",
 			swords = 1,
 		},
 		crocodile = {
-			emoji = "🐊",
-			name = "Crocodile",
+			emoji = "🧌",
+			name = "Swamp Troll",
 			swords = 2,
 		},
 		lion = {
-			emoji = "🦁",
-			name = "Lion",
+			emoji = "🐉",
+			name = "Fire Dragon",
 			swords = 4,
 		},
 		panther = {
-			emoji = "🐆",
-			name = "Panther",
+			emoji = "🗿",
+			name = "Stone Gargoyle",
 			swords = 3,
 		},
 		snake = {
-			emoji = "🐍",
-			name = "Snake",
+			emoji = "👻",
+			name = "Shadow Ghoul",
 			swords = 2,
 		},
 		spider = {
-			emoji = "🕷️",
-			name = "Giant Spider",
+			emoji = "🐲",
+			name = "Crystal Hydra",
 			swords = 5,
 		},
 	},
@@ -2380,24 +2458,24 @@ return Models
 		rainRounds = {2, 3},
 	},
 	wildlife = {{
-		emoji = "🐊",
+		emoji = "🧌",
 		id = "croc1",
 		kind = "crocodile",
-		name = "Snapping Crocodile",
+		name = "Wandering Swamp Troll",
 		patrol = {"26", "27", "28", "29", "30", "31", "32", "33"},
 		swords = 2,
 	}, {
-		emoji = "🐆",
+		emoji = "🗿",
 		id = "jaguar1",
 		kind = "jaguar",
-		name = "Pacing Jaguar",
+		name = "Prowling Gargoyle",
 		patrol = {"59", "60", "61", "62", "63", "64", "65", "66"},
 		swords = 2,
 	}, {
-		emoji = "🐊",
+		emoji = "🧌",
 		id = "croc2",
 		kind = "crocodile",
-		name = "Snapping Crocodile",
+		name = "Wandering Swamp Troll",
 		patrol = {"B1", "B2", "B3", "B4", "B5", "B6"},
 		swords = 2,
 	}},
@@ -2411,15 +2489,15 @@ return Models
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="9">
+  <Item class="ServerScriptService" referent="10">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Folder" referent="10">
+    <Item class="Folder" referent="11">
       <Properties>
         <string name="Name">RMWServer</string>
       </Properties>
-      <Item class="Script" referent="11">
+      <Item class="Script" referent="12">
         <Properties>
           <string name="Name">Main</string>
           <token name="RunContext">0</token>
@@ -2829,7 +2907,83 @@ print("🌹 Rose's Magic World server ready:", #board.nodes, "tiles")
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="12">
+      <Item class="Script" referent="13">
+        <Properties>
+          <string name="Name">Shop</string>
+          <token name="RunContext">0</token>
+          <string name="Source"><![CDATA[--!strict
+-- The festival shop: game passes for looks (Golden Dice, Sparkle Trail, Festival VIP) and a
+-- Lantern Show product that lights up the sky for everyone. Nothing here changes the race.
+-- Owned passes become attributes on the Player, which every screen reads.
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("RMW"):WaitForChild("Config"))
+
+local folder = Instance.new("Folder")
+folder.Name = "RMWShop"
+local showEv = Instance.new("RemoteEvent")
+showEv.Name = "Show"
+showEv.Parent = folder
+folder.Parent = ReplicatedStorage
+
+local passById: { [number]: any } = {}
+local productById: { [number]: any } = {}
+for _, it in Config.SHOP do
+	if it.id ~= 0 then
+		if it.kind == "pass" then
+			passById[it.id] = it
+		else
+			productById[it.id] = it
+		end
+	end
+end
+
+local function checkPasses(player: Player)
+	for id, it in passById do
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+		if ok and owns then
+			player:SetAttribute(it.key, true)
+		end
+	end
+end
+
+Players.PlayerAdded:Connect(checkPasses)
+for _, player in Players:GetPlayers() do
+	task.spawn(checkPasses, player)
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
+	local it = passById[passId]
+	if bought and it then
+		player:SetAttribute(it.key, true)
+		showEv:FireAllClients("thanks", player.DisplayName, it.key)
+	end
+end)
+
+-- one show per purchase, even if Roblox asks again about the same receipt
+local granted: { [string]: boolean } = {}
+MarketplaceService.ProcessReceipt = function(receipt)
+	local it = productById[receipt.ProductId]
+	if not it then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if not granted[receipt.PurchaseId] then
+		local player = Players:GetPlayerByUserId(receipt.PlayerId)
+		if not player then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		granted[receipt.PurchaseId] = true
+		showEv:FireAllClients(it.key, player.DisplayName)
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">WorldBuilder</string>
           <string name="Source"><![CDATA[--!nonstrict
@@ -3297,21 +3451,30 @@ function WorldBuilder.build(data, board)
 		end
 	end
 	local atm = Instance.new("Atmosphere")
-	atm.Density = 0.28
-	atm.Offset = 0.15
-	atm.Color = C("#c7dbe8")
-	atm.Decay = C("#8aa5b8")
-	atm.Glare = 0.3
-	atm.Haze = 1.2
+	-- a painted festival night: dusk-purple haze, bright moonlight, glowing lanterns
+	Lighting.ClockTime = 18.2
+	Lighting.Brightness = 2.2
+	Lighting.Ambient = C("#6a5c9a")
+	Lighting.OutdoorAmbient = C("#b4a8dc")
+	Lighting.ExposureCompensation = 0.25
+	Lighting.EnvironmentDiffuseScale = 0.5
+	Lighting.EnvironmentSpecularScale = 0.4
+	atm.Density = 0.3
+	atm.Offset = 0.2
+	atm.Color = C("#9a86c8")
+	atm.Decay = C("#4a3a7a")
+	atm.Glare = 0.5
+	atm.Haze = 1.4
 	atm.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.6
-	bloom.Size = 30
-	bloom.Threshold = 1.4
+	bloom.Intensity = 0.8
+	bloom.Size = 28
+	bloom.Threshold = 1.1
 	bloom.Parent = Lighting
 	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Saturation = 0.12
-	cc.Contrast = 0.08
+	cc.Saturation = 0.22
+	cc.Contrast = 0.1
+	cc.TintColor = C("#f2ecff")
 	cc.Parent = Lighting
 	local rays = Instance.new("SunRaysEffect")
 	rays.Intensity = 0.06
@@ -3330,20 +3493,20 @@ return WorldBuilder
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="13">
+  <Item class="StarterPlayer" referent="15">
     <Properties>
       <string name="Name">StarterPlayer</string>
       <float name="CharacterWalkSpeed">16</float>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="14">
+    <Item class="StarterPlayerScripts" referent="16">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="15">
+      <Item class="Folder" referent="17">
         <Properties>
           <string name="Name">RMWClient</string>
         </Properties>
-        <Item class="ModuleScript" referent="16">
+        <Item class="ModuleScript" referent="18">
           <Properties>
             <string name="Name">CameraRig</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -3543,7 +3706,7 @@ return CameraRig
 ]]></string>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="17">
+        <Item class="LocalScript" referent="19">
           <Properties>
             <string name="Name">Client</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -3570,6 +3733,8 @@ local data = require(RMW:WaitForChild("GameData"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local CameraRig = require(script.Parent:WaitForChild("CameraRig"))
 local Sfx = require(script.Parent:WaitForChild("Sfx"))
+local Paint = require(script.Parent:WaitForChild("Paint"))
+local Shop = require(script.Parent:WaitForChild("Shop"))
 
 local remotes = ReplicatedStorage:WaitForChild("RMWRemotes")
 local Ev: RemoteEvent = remotes:WaitForChild("Ev")
@@ -3761,6 +3926,19 @@ local function slotOffset(idx: number, nodeId: string)
 	return V(math.cos(a) * 3.2, 0, math.sin(a) * 3.2)
 end
 
+-- painted picture heights in studs (the web sizes times Config.SCALE)
+local MAGE_H = { rose = 9.2, teal = 9.8, sunny = 9.2, violet = 8.6 }
+local CREATURE = { bobcat = "animal-bobcat", snake = "animal-snake", crocodile = "animal-crocodile", panther = "animal-panther", jaguar = "animal-panther", lion = "animal-lion", spider = "animal-spider" }
+local CREATURE_H = { ["animal-lion"] = 12.8, ["animal-spider"] = 12.8, ["animal-crocodile"] = 9.6, ["animal-panther"] = 9.6 }
+
+local function fadePiece(pc, k: number)
+	if pc.sprite then
+		pc.sprite.img.ImageTransparency = k
+	else
+		pc.rig:setTransparency(k)
+	end
+end
+
 local function makePiece(idx: number, p)
 	local ch = Config.CHARACTERS[p.character or idx] or Config.CHARACTERS[1]
 	local rig = Models.wizard(ch, fxFolder)
@@ -3795,6 +3973,37 @@ local function makePiece(idx: number, p)
 	pc.fire.Size = 5
 	pc.fire.Heat = 9
 	pc.fire.Parent = rig.parts[3]
+	-- the painted magician stands in for the part-built wizard
+	pc.mage = ch.key
+	pc.sprite = Paint.new(`mage-{ch.key}-idle`, MAGE_H[ch.key] or 9, 24 / 860)
+	if pc.sprite then
+		rig:setTransparency(1)
+		tag.StudsOffsetWorldSpace = V(0, (MAGE_H[ch.key] or 9) + 2 + (idx - 1) * 1.8, 0) -- stacked, so names on one tile stay readable
+		if ch.key == "violet" then
+			-- a soft glow around the floating crescent moon
+			local glow = Instance.new("PointLight")
+			glow.Color = Color3.fromHex("#ffe9a8")
+			glow.Range = 14
+			glow.Brightness = 1.2
+			glow.Parent = pc.sprite.part
+		end
+		local sp = Instance.new("ParticleEmitter")
+		sp.Enabled = false
+		sp.Rate = 40
+		sp.Lifetime = NumberRange.new(0.6, 1.1)
+		sp.Speed = NumberRange.new(1, 3)
+		sp.SpreadAngle = Vector2.new(180, 180)
+		sp.LightEmission = 1
+		sp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+		sp.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHex("#ff5c8a")),
+			ColorSequenceKeypoint.new(0.33, Color3.fromHex("#ffd36b")),
+			ColorSequenceKeypoint.new(0.66, Color3.fromHex("#7ad8ff")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#b48cff")),
+		})
+		sp.Parent = pc.sprite.part
+		pc.sparkle = sp
+	end
 	pieces[idx] = pc
 	return pc
 end
@@ -3819,7 +4028,18 @@ local function syncPieces()
 			pc.target = tilePos(p.node) + slotOffset(i, p.node)
 		end
 		local stIcon = if p.status then ({ asleep = "💤", burned = "🔥", sneezing = "🤧", stunned = "💫" })[p.status.type] or "⏳" else nil
-		pc.tag.Text = `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "") .. (if stIcon then `  {stIcon}{p.status.turns}` else "")
+		local vip = Shop.owns(p.userId, "FestivalVIP")
+		pc.tag.TextColor3 = if vip then Color3.fromHex("#ffd36b") else Color3.fromHex(p.color)
+		pc.trail = Shop.owns(p.userId, "SparkleTrail")
+		if vip and pc.sprite and not pc.vipGlow then
+			local g = Instance.new("PointLight")
+			g.Color = Color3.fromHex("#ffd36b")
+			g.Range = 12
+			g.Brightness = 1.4
+			g.Parent = pc.sprite.part
+			pc.vipGlow = g
+		end
+		pc.tag.Text = (if vip then "👑 " else "") .. `{p.name}  🗡️{p.swords}` .. (if p.shieldSteps > 0 then " 👑" else "") .. (if stIcon then `  {stIcon}{p.status.turns}` else "")
 		local st = if p.status then p.status.type else nil
 		if p.finished then
 			st = "cheer"
@@ -3854,7 +4074,13 @@ local function buildHazards()
 			local side = dir:Cross(V(0, 1, 0)).Unit
 			local spot = V(pos.X, Config.GROUND_Y, pos.Z) + side * 8
 			local cf = CFrame.lookAt(spot, V(pos.X, Config.GROUND_Y, pos.Z))
-			hazardRigs[n.id] = { rig = rig, cf = cf, attackT = -10, hurtT = -10 }
+			hazardRigs[n.id] = { rig = rig, cf = cf, attackT = -10, hurtT = -10, tile = V(pos.X, Config.GROUND_Y, pos.Z) }
+			local art = CREATURE[n.hazard]
+			local sp = art and Paint.new(art, CREATURE_H[art] or 8.4)
+			if sp then
+				hazardRigs[n.id].sprite = sp
+				rig:setTransparency(1)
+			end
 			-- a little scene around each one
 			if n.hazard == "spider" then
 				for k = 0, 7 do
@@ -3873,6 +4099,119 @@ local function buildHazards()
 	end
 end
 
+-- the painted night festival: landmarks at special tiles, festival props scattered on the grass,
+-- and painted pictures over the item tiles (the Roblox twin of placeArt in web/src/art.js)
+local ITEM_ART = { sword = "item-sword", potion = "item-potion-sleep", wings = "item-wings", cane = "item-cane", boots = "item-boots", shield = "item-crown-shield", trap = "item-trap" }
+local PROPS = {
+	{ "prop-lantern-tree", 20, true },
+	{ "prop-mushroom-house", 15, true },
+	{ "prop-snail-stall", 12, true },
+	{ "prop-drum-frog", 9, false },
+	{ "prop-fish-pond", 8, false },
+	{ "prop-cake-cart", 10, true },
+	{ "prop-bamboo", 18, false },
+	{ "prop-pine", 22, false },
+	{ "prop-pine", 18, false },
+}
+local function glowAt(s, h: number)
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromHex("#ffb860")
+	l.Range = 22
+	l.Brightness = 1.6
+	l.Shadows = false
+	local a = Instance.new("Attachment")
+	a.Position = V(0, h * 0.55, 0)
+	a.Parent = s.part
+	l.Parent = a
+end
+local function placeFestival()
+	local terrainOnly = RaycastParams.new()
+	terrainOnly.FilterType = Enum.RaycastFilterType.Include
+	terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
+	local function ground(x: number, z: number): (number?, Enum.Material?)
+		local r = workspace:Raycast(V(x, 300, z), V(0, -600, 0), terrainOnly)
+		if not r then
+			return nil, nil
+		end
+		return r.Position.Y, r.Material
+	end
+	local function nearRoad(x: number, z: number, d: number): boolean
+		for _, n in board.nodes do
+			local dx, dz = n.x * S - x, n.z * S - z
+			if dx * dx + dz * dz < d * d then
+				return true
+			end
+		end
+		return false
+	end
+	-- landmarks beside special tiles
+	local LAND = { checkpoint = { "prop-crystal-checkpoint", 18, 12 }, start = { "prop-dragon-gate", 18, 13 }, finish = { "prop-castle", 56, 40 }, portal = { "prop-portal", 12, 9 }, fork = { "prop-signpost", 10.4, 7.5 } }
+	for _, n in board.nodes do
+		local L = LAND[n.kind]
+		if L then
+			local pos = tilePos(n.id)
+			local side = tileDir(n.id):Cross(V(0, 1, 0)).Unit
+			local spot = V(pos.X, 0, pos.Z) - side * L[3]
+			local y = ground(spot.X, spot.Z) or Config.GROUND_Y
+			local sp = Paint.new(L[1], L[2])
+			if sp then
+				Paint.place(sp, V(spot.X, y, spot.Z))
+				if n.kind == "start" or n.kind == "checkpoint" then
+					glowAt(sp, L[2])
+				end
+			end
+		end
+		if n.kind == "item" and n.item and ITEM_ART[n.item] then
+			local tile = island:FindFirstChild("Tiles") and island.Tiles:FindFirstChild("Tile_" .. n.id)
+			local icon = tile and tile:FindFirstChild("ItemIcon", true)
+			local sp = Paint.new(ITEM_ART[n.item], 5.5)
+			if sp then
+				Paint.place(sp, tilePos(n.id) + V(0, 1.2, 0))
+				if icon then
+					for _, g in icon:GetChildren() do
+						if g:IsA("BillboardGui") then
+							g.Enabled = false
+						end
+					end
+				end
+			end
+		end
+	end
+	-- festival props on open grass
+	local rng = Random.new(7)
+	local placed, tries, used = 0, 0, {}
+	while placed < 46 and tries < 900 do
+		tries += 1
+		local a, r = rng:NextNumber() * math.pi * 2, math.sqrt(rng:NextNumber()) * radius * 0.88
+		local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
+		local y, mat = ground(x, z)
+		local ok = y ~= nil and mat ~= Enum.Material.Water and mat ~= Enum.Material.Sand and not nearRoad(x, z, 11)
+		if ok then
+			for _, q in used do
+				if (q - V(x, 0, z)).Magnitude < 14 then
+					ok = false
+					break
+				end
+			end
+		end
+		if ok then
+			local P = PROPS[1 + (placed % #PROPS)]
+			local sp = Paint.new(P[1], P[2] * (0.85 + rng:NextNumber() * 0.3))
+			if sp then
+				Paint.place(sp, V(x, y :: number, z))
+				if P[3] and placed < 24 then
+					glowAt(sp, P[2])
+				end
+			end
+			table.insert(used, V(x, 0, z))
+			placed += 1
+		end
+		if tries % 60 == 0 then
+			task.wait()
+		end
+	end
+end
+
 local wildRigs = {} -- id -> {rig, pos, target, yaw}
 local function syncWildlife()
 	if not snap then
@@ -3883,13 +4222,20 @@ local function syncWildlife()
 		if not wr then
 			local rig = if w.kind == "crocodile" then Models.crocodile(fxFolder) else Models.bigCat("jaguar", fxFolder)
 			wr = { rig = rig, pos = tilePos(w.node), yaw = V(1, 0, 0) }
+			local art = CREATURE[w.kind]
+			wr.sprite = art and Paint.new(art, CREATURE_H[art] or 8.4)
 			wildRigs[w.id] = wr
 		end
 		local n = board.byId[w.node]
 		local side = tileDir(w.node):Cross(V(0, 1, 0)).Unit
 		wr.target = V(n.x * S, Config.GROUND_Y - (if w.kind == "crocodile" then 0.8 else 0), n.z * S) - side * 4.5
 		wr.away = w.away
-		wr.rig:setTransparency(if w.away then 1 else 0)
+		if wr.sprite then
+			wr.rig:setTransparency(1)
+			Paint.show(wr.sprite, not w.away)
+		else
+			wr.rig:setTransparency(if w.away then 1 else 0)
+		end
 	end
 end
 
@@ -3914,6 +4260,20 @@ dragonLight.Range = 40
 dragonLight.Brightness = 0
 dragonLight.Parent = dragon.mouth
 local breathUntil, nextBreath = 0, os.clock() + 8
+-- the painted dragon rides on the part-built dragon's path; a lantern whale drifts the other way
+local dragonSprite = Paint.new("fly-dragon", 22, 0.5)
+if dragonSprite then
+	dragon:setTransparency(1)
+end
+local whale = Paint.new("fly-lantern-whale", 26, 0.5)
+local whalePrev = center
+if whale then
+	local wl = Instance.new("PointLight")
+	wl.Color = Color3.fromHex("#ffc070")
+	wl.Range = 40
+	wl.Brightness = 2
+	wl.Parent = whale.part
+end
 
 local lanterns = {}
 do
@@ -3956,7 +4316,7 @@ local function syncWeather()
 	if atm then
 		TweenService:Create(atm, TweenInfo.new(2), { Density = if snap.weather.fog > 0 then 0.45 elseif snap.weather.rain > 0 then 0.38 else 0.28 }):Play()
 	end
-	TweenService:Create(Lighting, TweenInfo.new(2), { Brightness = if snap.weather.rain > 0 then 1.4 else 2.4 }):Play()
+	TweenService:Create(Lighting, TweenInfo.new(2), { Brightness = if snap.weather.rain > 0 then 1.5 else 2.2 }):Play()
 end
 
 -- traps are only shown to the player who set them
@@ -4031,7 +4391,7 @@ local function teleport(idx: number, fromId: string, toId: string, how: string)
 			local pc = pieces[idx]
 			burst(from + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 60, 18)
 			if pc then
-				pc.rig:setTransparency(0.7)
+				fadePiece(pc, 0.7)
 			end
 			task.wait(TIMING.portal * 0.45)
 			if pc then
@@ -4039,7 +4399,7 @@ local function teleport(idx: number, fromId: string, toId: string, how: string)
 				pc.target = to
 				burst(to + V(0, 3, 0), { Color3.fromHex("#d6b8ff"), Color3.fromHex("#7a3cff") }, 60, 18)
 				task.wait(0.15)
-				pc.rig:setTransparency(0)
+				fadePiece(pc, 0)
 			end
 		end)
 	else
@@ -4107,6 +4467,25 @@ local function openChestFx(nodeId: string, pos: Vector3, info)
 	end
 	local top = (if hinge then hinge.Position else pos + V(0, 1.5, 0))
 	burst(top + V(0, 0.5, 0), { Color3.fromHex("#fff3b0"), Color3.fromHex("#ffb02a"), Color3.fromHex("#ffffff") }, 70, 18)
+	-- the painted item rises out of the chest (or above the tile) and fades
+	local key = if info.item == "potion" and info.kind then `item-potion-{info.kind}` elseif info.item then ITEM_ART[info.item] else nil
+	local pic = key and Paint.new(key, 5)
+	if pic then
+		task.spawn(function()
+			local base = top + V(0, if hinge then 0.5 else 8, 0)
+			local t0 = os.clock()
+			while true do
+				local k = math.min(1, (os.clock() - t0) / 2.4)
+				Paint.place(pic, base + V(0, (1 - (1 - math.min(1, k * 2)) ^ 3) * 5, 0))
+				pic.img.ImageTransparency = math.max(0, (k - 0.75) * 4)
+				if k >= 1 then
+					break
+				end
+				RunService.RenderStepped:Wait()
+			end
+			pic.part:Destroy()
+		end)
+	end
 	if info.label then
 		Sfx.play("found")
 		floatText(top + V(0, 2, 0), info.label, Color3.fromHex("#fff6c8"), 2.6, 16)
@@ -4349,6 +4728,12 @@ local DIE_UP = {
 	[4] = CFrame.Angles(0, 0, -math.pi / 2),
 }
 local dieState = { value = 1, rollT = -10, dur = 1 }
+-- Golden Dice (shop): a shiny gold die with sparkles for its owner's rolls
+local dieGolden = false
+local dieSparkle = Instance.new("Sparkles")
+dieSparkle.SparkleColor = Color3.fromHex("#fff0a0")
+dieSparkle.Enabled = false
+dieSparkle.Parent = die
 local function rollDie3D(face: number, dur: number)
 	dieState.value = face
 	dieState.rollT = os.clock()
@@ -4645,7 +5030,16 @@ ui = Ui.new({
 })
 Sfx.startMusic()
 ui:setCamera(camMode)
+task.spawn(Shop.init, {
+	gui = ui.gui,
+	center = center,
+	radius = radius,
+	banner = function(msg: string, secs: number)
+		ui:showBanner(msg, secs)
+	end,
+})
 buildHazards()
+task.spawn(placeFestival)
 
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
@@ -4662,6 +5056,30 @@ RunService.RenderStepped:Connect(function(dt)
 		local look = pc.yaw
 		local cf = CFrame.lookAt(pc.pos, pc.pos + look) * CFrame.Angles(0, pc.spin or 0, 0)
 		pc.rig:update(cf)
+		if pc.sprite then
+			local pose = pc.rig.pose or "idle"
+			local cam = workspace.CurrentCamera
+			local p = "idle"
+			if pose == "asleep" then
+				p = "sleep"
+			elseif pose == "hit" or pose == "burned" or pose == "sneezing" or pose == "tripped" then
+				p = "hit"
+			elseif pose == "cast" then
+				p = "cast"
+			elseif pc.moving or pose == "cheer" then
+				p = "hop"
+			elseif cam and look:Dot(V(cam.CFrame.LookVector.X, 0, cam.CFrame.LookVector.Z).Unit) > 0.55 then
+				p = "back" -- seen from behind (the follow camera)
+			end
+			-- the casting pictures face left: mirror them when the magician faces right on screen
+			local flip = p == "cast" and cam ~= nil and look:Dot(cam.CFrame.RightVector) > 0
+			local k = if pc.moving then 1 + math.abs(math.sin(t * 9)) * 0.06 else 1 + math.sin(t * (if p == "sleep" then 1.5 else 2.6) + i) * 0.025
+			Paint.set(pc.sprite, `mage-{pc.mage}-{p}`, flip, k)
+			Paint.place(pc.sprite, pc.pos)
+			if pc.sparkle then
+				pc.sparkle.Enabled = pc.trail == true and pc.moving
+			end
+		end
 	end
 	-- camera focus: the wizard whose turn it is
 	local fp = pieces[focusIdx]
@@ -4678,6 +5096,9 @@ RunService.RenderStepped:Connect(function(dt)
 					d.Enabled = not hide
 				end
 			end
+			if pc.sprite then
+				Paint.show(pc.sprite, not hide)
+			end
 		end
 	end
 	rigCam.ignore = { fxFolder, island:FindFirstChild("Tiles") or fxFolder }
@@ -4687,6 +5108,13 @@ RunService.RenderStepped:Connect(function(dt)
 		updateDie(t, fp.pos, fp.yaw:Cross(V(0, 1, 0)))
 	end
 	die.Transparency = if fp then 0 else 1
+	local golden = snap ~= nil and snap.players[focusIdx] ~= nil and Shop.owns(snap.players[focusIdx].userId, "GoldenDice")
+	if golden ~= dieGolden then
+		dieGolden = golden
+		die.Color = if golden then Color3.fromHex("#ffcf3a") else Color3.fromHex("#fff4f8")
+		die.Material = if golden then Enum.Material.Foil else Enum.Material.SmoothPlastic
+		dieSparkle.Enabled = golden
+	end
 	rigCam:update(dt)
 	rainPart.CFrame = CF(rigCam.camera.CFrame.Position + V(0, 40, 0))
 	-- hazard animals
@@ -4700,6 +5128,12 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		h.rig.anim(h.rig, t, a)
 		h.rig:update(cf)
+		if h.sprite then
+			-- leap toward the tile when it attacks, breathe slowly otherwise
+			local pos = cf.Position:Lerp(h.tile, a * 0.55) + V(0, a * 3, 0)
+			Paint.place(h.sprite, pos)
+			Paint.set(h.sprite, nil, nil, 1 + math.sin(t * 2 + h.tile.X) * 0.03 + a * 0.12)
+		end
 	end
 	-- wandering wildlife
 	for _, w in wildRigs do
@@ -4712,6 +5146,9 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		w.rig.anim(w.rig, t, 0)
 		w.rig:update(CFrame.lookAt(w.pos, w.pos + w.yaw))
+		if w.sprite then
+			Paint.place(w.sprite, V(w.pos.X, Config.GROUND_Y, w.pos.Z))
+		end
 	end
 	-- dragon: a big figure-of-eight over the island
 	local u = t * 0.06
@@ -4731,6 +5168,19 @@ RunService.RenderStepped:Connect(function(dt)
 	dragonLight.Brightness = if breathing then 6 else 0
 	dragon.anim(dragon, t, if breathing then 1 else 0)
 	dragon:update(CFrame.lookAt(p0, p1) * CFrame.Angles(0, 0, bank))
+	local cam = workspace.CurrentCamera
+	if dragonSprite and cam then
+		Paint.place(dragonSprite, p0)
+		-- the picture faces right: mirror it when it flies to the left of the screen
+		Paint.set(dragonSprite, nil, vel:Dot(cam.CFrame.RightVector) < 0)
+	end
+	if whale and cam then
+		local wu = -t * 0.035
+		local wp = center + V(math.cos(wu) * radius * 0.55, 55 + math.sin(t * 0.4) * 4, math.sin(wu) * radius * 0.45)
+		Paint.place(whale, wp)
+		Paint.set(whale, nil, (wp - whalePrev):Dot(cam.CFrame.RightVector) < 0)
+		whalePrev = wp
+	end
 	-- lanterns
 	for _, l in lanterns do
 		l.part.CFrame = CF(l.base + V(math.sin(t * 0.2 + l.ph) * 2, math.sin(t * 0.6 + l.ph) * 1.2, math.cos(t * 0.17 + l.ph) * 2))
@@ -4741,7 +5191,116 @@ Act:FireServer("hello")
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="18">
+        <Item class="ModuleScript" referent="20">
+          <Properties>
+            <string name="Name">Paint</string>
+            <string name="Source"><![CDATA[--!strict
+-- Painted festival pictures as camera-facing billboards (the Roblox twin of web/src/art.js).
+-- A sprite is an invisible anchored part at the feet, with a BillboardGui sized in studs
+-- and shifted up so the bottom of the picture stands on the ground.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Art = require(ReplicatedStorage:WaitForChild("RMW"):WaitForChild("Art"))
+
+local Paint = {}
+
+export type Sprite = {
+	part: BasePart,
+	gui: BillboardGui,
+	img: ImageLabel,
+	name: string,
+	h: number,
+	foot: number, -- share of the picture below the feet
+	flip: boolean,
+	stretch: number,
+}
+
+local folder: Instance? = nil
+
+function Paint.has(name: string): boolean
+	return Art[name] ~= nil
+end
+
+local function layout(s: Sprite)
+	local a = Art[s.name]
+	if not a then
+		return
+	end
+	local h = s.h * s.stretch
+	local w = s.h * a.w / a.h / math.sqrt(s.stretch)
+	s.gui.Size = UDim2.new(w, 0, h, 0)
+	s.gui.StudsOffsetWorldSpace = Vector3.new(0, h * (0.5 - s.foot), 0)
+	s.img.Image = a.id
+	-- a negative rectangle width mirrors the picture
+	s.img.ImageRectOffset = if s.flip then Vector2.new(a.w, 0) else Vector2.zero
+	s.img.ImageRectSize = if s.flip then Vector2.new(-a.w, a.h) else Vector2.new(a.w, a.h)
+end
+
+-- name: an Art key; h: height in studs; foot: share of the canvas below the feet (0 = bottom edge)
+function Paint.new(name: string, h: number, foot: number?, parent: Instance?): Sprite?
+	if not Art[name] then
+		return nil
+	end
+	if not folder then
+		local f = Instance.new("Folder")
+		f.Name = "PaintedArt"
+		f.Parent = workspace
+		folder = f
+	end
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = Vector3.new(0.2, 0.2, 0.2)
+	local gui = Instance.new("BillboardGui")
+	gui.LightInfluence = 0.35
+	gui.Brightness = 1.15
+	gui.MaxDistance = 1200
+	gui.ResetOnSpawn = false
+	gui.Adornee = part
+	gui.Parent = part
+	local img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.Size = UDim2.fromScale(1, 1)
+	img.ScaleType = Enum.ScaleType.Stretch
+	img.Parent = gui
+	local s: Sprite = { part = part, gui = gui, img = img, name = name, h = h, foot = foot or 0.02, flip = false, stretch = 1 }
+	layout(s)
+	part.Parent = parent or folder
+	return s
+end
+
+function Paint.set(s: Sprite, name: string?, flip: boolean?, stretch: number?)
+	local n = name or s.name
+	local f = if flip == nil then s.flip else flip
+	local k = stretch or s.stretch
+	if n == s.name and f == s.flip and math.abs(k - s.stretch) < 0.002 then
+		return
+	end
+	if not Art[n] then
+		return
+	end
+	s.name, s.flip, s.stretch = n, f, k
+	layout(s)
+end
+
+function Paint.place(s: Sprite, pos: Vector3)
+	s.part.CFrame = CFrame.new(pos)
+end
+
+function Paint.show(s: Sprite, on: boolean)
+	s.gui.Enabled = on
+end
+
+return Paint
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">Sfx</string>
             <string name="Source"><![CDATA[-- Music and sound effects, played on this player's own speakers (2D).
@@ -4856,7 +5415,239 @@ return Sfx
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="22">
+          <Properties>
+            <string name="Name">Shop</string>
+            <string name="Source"><![CDATA[--!strict
+-- The shop screen (🛍️ button under the sound button) and the Lantern Show everyone sees.
+-- Purchases are handled by ServerScriptService.RMWServer.Shop.
+
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Config = require(ReplicatedStorage:WaitForChild("RMW"):WaitForChild("Config"))
+
+local Shop = {}
+
+local C = Color3.fromHex
+local V = Vector3.new
+
+local function corner(parent: Instance, r: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = parent
+end
+
+local function label(parent: Instance, props: { [string]: any }): TextLabel
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.FredokaOne
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextScaled = true
+	for k, v in props do
+		(t :: any)[k] = v
+	end
+	t.Parent = parent
+	return t
+end
+
+-- fireworks and a rising swarm of lanterns around what the camera is looking at
+local function lanternShow(_center: Vector3, _radius: number)
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	-- a spot on the ground in front of the camera (Focus sits right at the camera here)
+	local center = cam.CFrame.Position + cam.CFrame.LookVector * 60
+	local radius = 50
+	local folder = Instance.new("Folder")
+	folder.Name = "LanternShow"
+	folder.Parent = workspace
+	local rng = Random.new()
+	for i = 1, 36 do
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Shape = Enum.PartType.Ball
+		p.Size = V(2, 2.6, 2)
+		p.Material = Enum.Material.Neon
+		p.Color = if i % 3 == 0 then C("#ff7a5a") else C("#ffc04a")
+		local a, r = rng:NextNumber() * math.pi * 2, 8 + rng:NextNumber() * radius * 0.7
+		local from = center + V(math.cos(a) * r, 2 + rng:NextNumber() * 6, math.sin(a) * r)
+		p.CFrame = CFrame.new(from)
+		p.Parent = folder
+		TweenService:Create(p, TweenInfo.new(9 + rng:NextNumber() * 4, Enum.EasingStyle.Sine), { CFrame = CFrame.new(from + V(rng:NextNumber() * 16 - 8, 40 + rng:NextNumber() * 25, rng:NextNumber() * 16 - 8)), Transparency = 1 }):Play()
+	end
+	for k = 1, 8 do
+		task.delay(k * 0.7, function()
+			local a = rng:NextNumber() * math.pi * 2
+			local spot = Instance.new("Part")
+			spot.Anchored = true
+			spot.CanCollide = false
+			spot.Transparency = 1
+			spot.Size = V(1, 1, 1)
+			spot.CFrame = CFrame.new(center + V(math.cos(a) * radius * 0.4, 24 + rng:NextNumber() * 12, math.sin(a) * radius * 0.4))
+			spot.Parent = folder
+			local e = Instance.new("ParticleEmitter")
+			e.Rate = 0
+			e.Speed = NumberRange.new(30, 45)
+			e.SpreadAngle = Vector2.new(180, 180)
+			e.Lifetime = NumberRange.new(1.2, 1.8)
+			e.Drag = 3
+			e.Acceleration = V(0, -10, 0)
+			e.LightEmission = 1
+			e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 0) })
+			local hues = { "#ff5c8a", "#ffd36b", "#7ad8ff", "#b48cff", "#7dffb0" }
+			e.Color = ColorSequence.new(C(hues[1 + (k % #hues)]))
+			e.Parent = spot
+			e:Emit(160)
+		end)
+	end
+	task.delay(16, function()
+		folder:Destroy()
+	end)
+end
+
+-- gui: the main screen (so the shop scales with the other buttons)
+function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, banner: (string, number) -> () })
+	local me = Players.LocalPlayer
+	local gui = Instance.new("Folder")
+	gui.Name = "Shop"
+
+	local open = Instance.new("TextButton")
+	open.Size = UDim2.fromOffset(56, 56)
+	open.AnchorPoint = Vector2.new(1, 0)
+	open.Position = UDim2.new(1, -10, 0, 320) -- under the sound button
+	open.BackgroundColor3 = C("#2b1b4a")
+	open.Text = "🛍️"
+	open.TextScaled = true
+	open.Font = Enum.Font.FredokaOne
+	open.ZIndex = 5
+	open.Parent = gui
+	corner(open, 12)
+
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.fromOffset(560, 420)
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.BackgroundColor3 = C("#2b1b4a")
+	panel.Visible = false
+	panel.ZIndex = 30
+	panel.Parent = gui
+	corner(panel, 20)
+	local st = Instance.new("UIStroke")
+	st.Color = C("#ffd36b")
+	st.Thickness = 3
+	st.Parent = panel
+	label(panel, { Size = UDim2.new(1, -80, 0, 40), Position = UDim2.fromOffset(20, 14), Text = "🏮 Festival Shop", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 })
+	label(panel, { Size = UDim2.new(1, -40, 0, 20), Position = UDim2.fromOffset(20, 54), Text = "Just for fun and looks: nothing here helps you win.", TextColor3 = C("#d8c8ff"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 })
+	local close = Instance.new("TextButton")
+	close.Size = UDim2.fromOffset(40, 40)
+	close.Position = UDim2.new(1, -54, 0, 14)
+	close.BackgroundColor3 = C("#ff5c8a")
+	close.Text = "X"
+	close.TextScaled = true
+	close.Font = Enum.Font.FredokaOne
+	close.TextColor3 = Color3.new(1, 1, 1)
+	close.ZIndex = 31
+	close.Parent = panel
+	corner(close, 10)
+
+	local rows: { [string]: TextButton } = {}
+	for i, it in Config.SHOP do
+		local y = 84 + (i - 1) * 82
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -40, 0, 72)
+		row.Position = UDim2.fromOffset(20, y)
+		row.BackgroundColor3 = C("#3b2866")
+		row.ZIndex = 31
+		row.Parent = panel
+		corner(row, 14)
+		label(row, { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(8, 8), Text = it.icon, ZIndex = 32 })
+		label(row, { Size = UDim2.new(1, -210, 0, 28), Position = UDim2.fromOffset(72, 8), Text = it.name, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32 })
+		label(row, { Size = UDim2.new(1, -210, 0, 30), Position = UDim2.fromOffset(72, 36), Text = it.about, TextWrapped = true, TextColor3 = C("#e6dcff"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32 })
+		local buy = Instance.new("TextButton")
+		buy.Size = UDim2.fromOffset(118, 48)
+		buy.AnchorPoint = Vector2.new(1, 0.5)
+		buy.Position = UDim2.new(1, -10, 0.5, 0)
+		buy.BackgroundColor3 = if it.id ~= 0 then C("#ff5c8a") else C("#5a4a7a")
+		buy.Text = if it.id ~= 0 then `R$ {it.price}` else "Soon"
+		buy.TextScaled = true
+		buy.Font = Enum.Font.FredokaOne
+		buy.TextColor3 = Color3.new(1, 1, 1)
+		buy.ZIndex = 32
+		buy.Parent = row
+		corner(buy, 12)
+		rows[it.key] = buy
+		buy.Activated:Connect(function()
+			if it.id == 0 then
+				return
+			end
+			if it.kind == "pass" then
+				if me:GetAttribute(it.key) then
+					return
+				end
+				MarketplaceService:PromptGamePassPurchase(me, it.id)
+			else
+				MarketplaceService:PromptProductPurchase(me, it.id)
+			end
+		end)
+	end
+
+	local function refresh()
+		for _, it in Config.SHOP do
+			if it.kind == "pass" and me:GetAttribute(it.key) then
+				rows[it.key].Text = "Owned ✓"
+				rows[it.key].BackgroundColor3 = C("#2ea36b")
+			end
+		end
+	end
+	me.AttributeChanged:Connect(refresh)
+	refresh()
+
+	open.Activated:Connect(function()
+		panel.Visible = not panel.Visible
+	end)
+	close.Activated:Connect(function()
+		panel.Visible = false
+	end)
+	gui.Parent = opts.gui
+
+	local remote = ReplicatedStorage:WaitForChild("RMWShop", 30)
+	local show = remote and remote:WaitForChild("Show", 10)
+	if show and show:IsA("RemoteEvent") then
+		show.OnClientEvent:Connect(function(kind: string, who: string, what: string?)
+			if kind == "LanternShow" then
+				opts.banner(`🏮 {who} lit up the sky! Thank you!`, 4)
+				lanternShow(opts.center, opts.radius)
+			elseif kind == "thanks" then
+				for _, it in Config.SHOP do
+					if it.key == what then
+						opts.banner(`{it.icon} {who} got {it.name}!`, 3)
+					end
+				end
+			end
+		end)
+	end
+end
+
+-- who owns a pass, by userId (bots and empty seats own nothing)
+function Shop.owns(userId: number?, key: string): boolean
+	if not userId then
+		return false
+	end
+	local p = Players:GetPlayerByUserId(userId)
+	return p ~= nil and p:GetAttribute(key) == true
+end
+
+return Shop
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">Ui</string>
             <string name="Source"><![CDATA[--!nonstrict
@@ -5103,7 +5894,7 @@ function Ui.new(handlers)
 	text({
 		Size = UDim2.new(1, 0, 0, 40),
 		Position = UDim2.fromOffset(0, 52),
-		Text = "Roll the die, grab magic items, beat wild animals and race to Rose's Castle!",
+		Text = "Roll the die, grab magic items, outsmart magic creatures and race to Rose's Castle!",
 		Font = Enum.Font.Gotham,
 		TextColor3 = C("#e8dcff"),
 		ZIndex = 11,
@@ -5116,7 +5907,7 @@ function Ui.new(handlers)
 		ZIndex = 11,
 		Parent = self.lobby,
 	}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Right }) })
-	text({ Size = UDim2.new(0, 180, 1, 0), Text = "Wizards in the race", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = countRow })
+	text({ Size = UDim2.new(0, 180, 1, 0), Text = "Magicians in the race", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 11, Parent = countRow })
 	self.countButtons = {}
 	for n = 2, 4 do
 		self.countButtons[n] = button({ Size = UDim2.fromOffset(56, 46), Text = tostring(n), BackgroundColor3 = INK, ZIndex = 11, Parent = countRow }, function()
@@ -5365,7 +6156,7 @@ return Ui
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="20">
+  <Item class="Workspace" referent="24">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="FilteringEnabled">true</bool>

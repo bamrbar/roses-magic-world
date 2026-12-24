@@ -79,6 +79,16 @@ Config.TIMING = {
 	end,
 }
 
+-- The shop. Everything is just for looks or fun for everyone, never an advantage in the race,
+-- so races stay fair for kids. Set each id to the game pass / developer product id from the
+-- Creator Dashboard (Monetization); an item with id 0 shows as "coming soon".
+Config.SHOP = {
+	{ key = "GoldenDice", kind = "pass", id = 0, icon = "🎲", name = "Golden Dice", price = 49, about = "Your die turns shiny gold with sparkles." },
+	{ key = "SparkleTrail", kind = "pass", id = 0, icon = "🌈", name = "Sparkle Trail", price = 79, about = "Rainbow sparkles follow your magician on every hop." },
+	{ key = "FestivalVIP", kind = "pass", id = 0, icon = "👑", name = "Festival VIP", price = 149, about = "A golden name with a crown and a warm lantern glow around your magician." },
+	{ key = "LanternShow", kind = "product", id = 0, icon = "🏮", name = "Lantern Show", price = 25, about = "Fireworks and a sky full of lanterns for everyone in the race. Buy as often as you like." },
+}
+
 -- Seconds a player has to answer a question before the game picks for them.
 Config.ANSWER_TIMEOUT = 25
 Config.ROLL_TIMEOUT = 60

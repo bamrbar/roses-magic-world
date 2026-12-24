@@ -13,7 +13,7 @@ import { loadAssets } from './assets.js';
 import { CHARACTERS } from './models.js';
 
 // Shown on the start screen so it's easy to tell which version is open.
-export const VERSION = 'Version 4 · 18 Dec 2026 · online with a code, glowing magic, wind and waves';
+export const VERSION = 'Version 5 · 24 Dec 2026 · painted magicians, magic creatures and a festival night';
 import { CameraRig } from './cameras.js';
 import * as ui from './ui.js';
 import { store } from './store.js';
