@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("RMW"):WaitForChild("Config"))
+local Art = require(ReplicatedStorage:WaitForChild("RMW"):WaitForChild("Art"))
 
 local Shop = {}
 
@@ -52,10 +53,10 @@ local function lanternShow(_center: Vector3, _radius: number)
 		p.CanCollide = false
 		p.CanQuery = false
 		p.Shape = Enum.PartType.Ball
-		p.Size = V(2, 2.6, 2)
+		p.Size = V(1.1, 1.5, 1.1)
 		p.Material = Enum.Material.Neon
 		p.Color = if i % 3 == 0 then C("#ff7a5a") else C("#ffc04a")
-		local a, r = rng:NextNumber() * math.pi * 2, 8 + rng:NextNumber() * radius * 0.7
+		local a, r = rng:NextNumber() * math.pi * 2, 20 + rng:NextNumber() * radius * 0.6
 		local from = center + V(math.cos(a) * r, 2 + rng:NextNumber() * 6, math.sin(a) * r)
 		p.CFrame = CFrame.new(from)
 		p.Parent = folder
@@ -110,7 +111,7 @@ function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, bann
 	corner(open, 12)
 
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.fromOffset(560, 420)
+	panel.Size = UDim2.fromOffset(600, 520)
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	panel.Position = UDim2.fromScale(0.5, 0.5)
 	panel.BackgroundColor3 = C("#2b1b4a")
@@ -123,7 +124,6 @@ function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, bann
 	st.Thickness = 3
 	st.Parent = panel
 	label(panel, { Size = UDim2.new(1, -80, 0, 40), Position = UDim2.fromOffset(20, 14), Text = "🏮 Festival Shop", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 })
-	label(panel, { Size = UDim2.new(1, -40, 0, 20), Position = UDim2.fromOffset(20, 54), Text = "Just for fun and looks: nothing here helps you win.", TextColor3 = C("#d8c8ff"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 })
 	local close = Instance.new("TextButton")
 	close.Size = UDim2.fromOffset(40, 40)
 	close.Position = UDim2.new(1, -54, 0, 14)
@@ -136,25 +136,86 @@ function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, bann
 	close.Parent = panel
 	corner(close, 10)
 
+	-- two tabs: race items and looks
+	local note = label(panel, { Size = UDim2.new(1, -40, 0, 20), Position = UDim2.fromOffset(20, 112), Text = "", TextColor3 = C("#d8c8ff"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 })
+	local pages: { [string]: ScrollingFrame } = {}
+	local tabs: { [string]: TextButton } = {}
+	local NOTES = {
+		race = "One of each per race, before the end of round " .. Config.RACE_ITEMS_ROUNDS .. ". It goes straight into your bag.",
+		looks = "Just for fun: looks stay yours forever.",
+	}
+	local function showTab(name: string)
+		for k, pg in pages do
+			pg.Visible = k == name
+			tabs[k].BackgroundColor3 = if k == name then C("#ff5c8a") else C("#3b2866")
+		end
+		note.Text = NOTES[name]
+	end
+	for i, t in { { "race", "⚔️ Race items" }, { "looks", "✨ Looks & fun" } } do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.fromOffset(200, 40)
+		b.Position = UDim2.fromOffset(20 + (i - 1) * 212, 62)
+		b.Text = t[2]
+		b.TextScaled = true
+		b.Font = Enum.Font.FredokaOne
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.ZIndex = 31
+		b.Parent = panel
+		corner(b, 12)
+		tabs[t[1]] = b
+		local pg = Instance.new("ScrollingFrame")
+		pg.Size = UDim2.new(1, -30, 1, -152)
+		pg.Position = UDim2.fromOffset(20, 140)
+		pg.BackgroundTransparency = 1
+		pg.BorderSizePixel = 0
+		pg.ScrollBarThickness = 8
+		pg.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		pg.CanvasSize = UDim2.new()
+		pg.ZIndex = 31
+		pg.Parent = panel
+		local list = Instance.new("UIListLayout")
+		list.Padding = UDim.new(0, 8)
+		list.SortOrder = Enum.SortOrder.LayoutOrder
+		list.Parent = pg
+		pages[t[1]] = pg
+		b.Activated:Connect(function()
+			showTab(t[1])
+		end)
+	end
+
+	local canBuy: RemoteFunction? = nil
 	local rows: { [string]: TextButton } = {}
-	for i, it in Config.SHOP do
-		local y = 84 + (i - 1) * 82
+	local function addRow(pg: ScrollingFrame, order: number, it)
 		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -40, 0, 72)
-		row.Position = UDim2.fromOffset(20, y)
+		row.Size = UDim2.new(1, -14, 0, 72)
+		row.LayoutOrder = order
 		row.BackgroundColor3 = C("#3b2866")
 		row.ZIndex = 31
-		row.Parent = panel
+		row.Parent = pg
 		corner(row, 14)
-		label(row, { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(8, 8), Text = it.icon, ZIndex = 32 })
+		local pic = it.art and Art[it.art]
+		if pic then
+			-- the painted item picture (some emoji are missing on older devices)
+			local img = Instance.new("ImageLabel")
+			img.BackgroundTransparency = 1
+			img.Size = UDim2.fromOffset(64, 64)
+			img.Position = UDim2.fromOffset(4, 4)
+			img.Image = pic.id
+			img.ScaleType = Enum.ScaleType.Fit
+			img.ZIndex = 32
+			img.Parent = row
+		else
+			label(row, { Size = UDim2.fromOffset(56, 56), Position = UDim2.fromOffset(8, 8), Text = it.icon, ZIndex = 32 })
+		end
 		label(row, { Size = UDim2.new(1, -210, 0, 28), Position = UDim2.fromOffset(72, 8), Text = it.name, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32 })
-		label(row, { Size = UDim2.new(1, -210, 0, 30), Position = UDim2.fromOffset(72, 36), Text = it.about, TextWrapped = true, TextColor3 = C("#e6dcff"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32 })
+		local about = label(row, { Size = UDim2.new(1, -210, 0, 30), Position = UDim2.fromOffset(72, 36), Text = it.about, TextWrapped = true, TextColor3 = C("#e6dcff"), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 32 })
+		local cap = Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize = 15
+		cap.Parent = about
 		local buy = Instance.new("TextButton")
 		buy.Size = UDim2.fromOffset(118, 48)
 		buy.AnchorPoint = Vector2.new(1, 0.5)
 		buy.Position = UDim2.new(1, -10, 0.5, 0)
-		buy.BackgroundColor3 = if it.id ~= 0 then C("#ff5c8a") else C("#5a4a7a")
-		buy.Text = if it.id ~= 0 then `R$ {it.price}` else "Soon"
 		buy.TextScaled = true
 		buy.Font = Enum.Font.FredokaOne
 		buy.TextColor3 = Color3.new(1, 1, 1)
@@ -162,26 +223,65 @@ function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, bann
 		buy.Parent = row
 		corner(buy, 12)
 		rows[it.key] = buy
+		local busy = false
 		buy.Activated:Connect(function()
-			if it.id == 0 then
+			if it.id == 0 or busy or buy:GetAttribute("Off") then
 				return
 			end
-			if it.kind == "pass" then
-				if me:GetAttribute(it.key) then
-					return
-				end
-				MarketplaceService:PromptGamePassPurchase(me, it.id)
-			else
+			busy = true
+			-- the server checks first, so nobody pays for something they can't get
+			local okToBuy = true
+			if canBuy then
+				local okCall, res = pcall(function()
+					return (canBuy :: RemoteFunction):InvokeServer(it.key)
+				end)
+				okToBuy = okCall and res == true
+			end
+			if okToBuy then
 				MarketplaceService:PromptProductPurchase(me, it.id)
 			end
+			busy = false
 		end)
 	end
+	for i, it in Config.RACE_ITEMS do
+		addRow(pages.race, i, it)
+	end
+	for i, it in Config.SHOP do
+		addRow(pages.looks, i, it)
+	end
+	showTab("race")
 
+	local function setBtn(b: TextButton, text: string, color: string, off: boolean)
+		b.Text = text
+		b.BackgroundColor3 = C(color)
+		b:SetAttribute("Off", off)
+	end
 	local function refresh()
+		local got = {}
+		for key in string.gmatch(tostring(me:GetAttribute("RaceBought") or ""), "[^,]+") do
+			got[key] = true
+		end
+		local open_ = me:GetAttribute("RaceShopOpen") ~= false
+		for _, it in Config.RACE_ITEMS do
+			local b = rows[it.key]
+			if it.id == 0 then
+				setBtn(b, "Soon", "#5a4a7a", true)
+			elseif got[it.key] then
+				setBtn(b, "Got it ✓", "#2ea36b", true)
+			elseif not open_ then
+				setBtn(b, "Next race", "#5a4a7a", true)
+			else
+				setBtn(b, `R$ {it.price}`, "#ff5c8a", false)
+			end
+		end
 		for _, it in Config.SHOP do
-			if it.kind == "pass" and me:GetAttribute(it.key) then
-				rows[it.key].Text = "Owned ✓"
-				rows[it.key].BackgroundColor3 = C("#2ea36b")
+			local b = rows[it.key]
+			if it.id == 0 then
+				setBtn(b, "Soon", "#5a4a7a", true)
+			elseif it.kind == "forever" and me:GetAttribute(it.key) then
+				setBtn(b, "Owned ✓", "#2ea36b", true)
+			else
+				setBtn(b, `R$ {it.price}`, "#ff5c8a", false)
 			end
 		end
 	end
@@ -198,11 +298,21 @@ function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, bann
 
 	local remote = ReplicatedStorage:WaitForChild("RMWShop", 30)
 	local show = remote and remote:WaitForChild("Show", 10)
+	local cb = remote and remote:WaitForChild("CanBuy", 10)
+	if cb and cb:IsA("RemoteFunction") then
+		canBuy = cb
+	end
 	if show and show:IsA("RemoteEvent") then
 		show.OnClientEvent:Connect(function(kind: string, who: string, what: string?)
 			if kind == "LanternShow" then
 				opts.banner(`🏮 {who} lit up the sky! Thank you!`, 4)
 				lanternShow(opts.center, opts.radius)
+			elseif kind == "race" then
+				for _, it in Config.RACE_ITEMS do
+					if it.key == what then
+						opts.banner(`{it.icon} {it.name} is in your bag!`, 3)
+					end
+				end
 			elseif kind == "thanks" then
 				for _, it in Config.SHOP do
 					if it.key == what then
@@ -214,7 +324,7 @@ function Shop.init(opts: { gui: ScreenGui, center: Vector3, radius: number, bann
 	end
 end
 
--- who owns a pass, by userId (bots and empty seats own nothing)
+-- who owns a look, by userId (bots and empty seats own nothing)
 function Shop.owns(userId: number?, key: string): boolean
 	if not userId then
 		return false

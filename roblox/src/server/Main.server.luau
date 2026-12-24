@@ -13,6 +13,7 @@ local Layout = require(RMW:WaitForChild("Layout"))
 local Engine = require(RMW:WaitForChild("Engine"))
 local data = require(RMW:WaitForChild("GameData"))
 local WorldBuilder = require(script.Parent:WaitForChild("WorldBuilder"))
+local ShopState = require(script.Parent:WaitForChild("ShopState"))
 
 local TIMING = Config.TIMING
 local board = Layout.build(data)
@@ -150,6 +151,7 @@ function io.focus(p)
 	ev("focus", p.idx)
 end
 function io.onState()
+	ShopState.tick()
 	ev("state")
 end
 io.onWildlife = io.onState
@@ -253,6 +255,7 @@ local function startGame()
 	end
 	game_ = Engine.new(data, board, io, setup)
 	ev("start")
+	ShopState.raceStarted(game_)
 	task.spawn(function()
 		local ok, err = pcall(function()
 			game_:run()
@@ -263,6 +266,7 @@ local function startGame()
 		end
 		task.wait(1)
 		game_ = nil
+		ShopState.raceEnded()
 		pending.roll = nil
 		pending.asks = {}
 		-- people still here keep their seats for the next race

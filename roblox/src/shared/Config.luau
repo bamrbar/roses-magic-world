@@ -79,14 +79,28 @@ Config.TIMING = {
 	end,
 }
 
--- The shop. Everything is just for looks or fun for everyone, never an advantage in the race,
--- so races stay fair for kids. Set each id to the game pass / developer product id from the
--- Creator Dashboard (Monetization); an item with id 0 shows as "coming soon".
+-- The shop. All items are developer products. "forever" items (looks) are saved per player
+-- and can only be bought once; the Lantern Show can be bought again and again.
+-- Each id is the developer product id from the Creator Dashboard (Monetization > Developer Products); an item with id 0 shows as "Soon".
 Config.SHOP = {
-	{ key = "GoldenDice", kind = "pass", id = 0, icon = "🎲", name = "Golden Dice", price = 49, about = "Your die turns shiny gold with sparkles." },
-	{ key = "SparkleTrail", kind = "pass", id = 0, icon = "🌈", name = "Sparkle Trail", price = 79, about = "Rainbow sparkles follow your magician on every hop." },
-	{ key = "FestivalVIP", kind = "pass", id = 0, icon = "👑", name = "Festival VIP", price = 149, about = "A golden name with a crown and a warm lantern glow around your magician." },
+	{ key = "GoldenDice", kind = "forever", id = 0, icon = "🎲", name = "Golden Dice", price = 49, about = "Your die turns shiny gold with sparkles." },
+	{ key = "SparkleTrail", kind = "forever", id = 0, icon = "🌈", name = "Sparkle Trail", price = 79, about = "Rainbow sparkles follow your magician on every hop." },
+	{ key = "FestivalVIP", kind = "forever", id = 0, icon = "👑", name = "Festival VIP", price = 149, about = "A golden name with a crown and a warm lantern glow around your magician." },
 	{ key = "LanternShow", kind = "product", id = 0, icon = "🏮", name = "Lantern Show", price = 25, about = "Fireworks and a sky full of lanterns for everyone in the race. Buy as often as you like." },
+}
+
+-- Race items: bought at the start of a race (in the lobby or during the first rounds), at most
+-- one of each per player per race, and added to the bag. Stronger items cost more.
+-- item = the board item it becomes; tier = its strength (I to V); swords = sword count.
+Config.RACE_ITEMS_ROUNDS = 2 -- can still be bought until the end of this round
+Config.RACE_ITEMS = {
+	{ key = "StartSwords", kind = "product", id = 0, art = "item-sword", icon = "🗡️", name = "2 Swords", price = 15, swords = 2, about = "Start with two swords to beat the first creature." },
+	{ key = "StartTrap", kind = "product", id = 0, art = "item-trap", icon = "🪤", name = "Hidden Trap", price = 15, item = "trap", about = "Hide it on a tile: the next rival there misses a turn." },
+	{ key = "StartPotion", kind = "product", id = 0, art = "item-potion-sleep", icon = "🧪", name = "Magic Potion II", price = 25, item = "potion", tier = 2, about = "A random fire, sleep or pepper potion for any rival." },
+	{ key = "StartCane", kind = "product", id = 0, art = "item-cane", icon = "🦯", name = "Magic Cane II", price = 25, item = "cane", tier = 2, about = "Knock a rival back 6 tiles." },
+	{ key = "StartWings", kind = "product", id = 0, art = "item-wings", icon = "🪽", name = "Wings II", price = 39, item = "wings", tier = 2, about = "Fly ahead over the next stretch of road." },
+	{ key = "StartBoots", kind = "product", id = 0, art = "item-boots", icon = "👢", name = "Magic Boots III", price = 49, item = "boots", tier = 3, about = "Your next roll counts three times." },
+	{ key = "StartShield", kind = "product", id = 0, art = "item-crown-shield", icon = "👑", name = "Crown Shield", price = 59, item = "shield", about = "Nothing can hurt you for your next 10 steps." },
 }
 
 -- Seconds a player has to answer a question before the game picks for them.

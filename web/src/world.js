@@ -96,6 +96,20 @@ const KIND_COLORS = {
   start: '#ffffff',
   finish: '#ff9ec4',
 };
+// glow colour around each item floating over its tile
+const ITEM_GLOW = { sword: '#bfe4ff', potion: '#ff9a5a', wings: '#d8f0ff', cane: '#c9a6ff', boots: '#ff9ad0', shield: '#ffe27a', trap: '#ffb38a' };
+let glowTex = null;
+function glowTexture() {
+  if (!glowTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    glowTex = new THREE.CanvasTexture(c); glowTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  return glowTex;
+}
 const ITEM_EMOJI = { sword: '🗡️', potion: '🧪', wings: '🪽', cane: '🦯', boots: '👢', shield: '👑', trap: '🪤' };
 
 export class World {
@@ -149,6 +163,11 @@ export class World {
       for (const c of ch.children) c.visible = c === s ? on : !on;
     }
     this.sky.visible = !on;
+    for (const ti of this.tileItems || []) {
+      if (!ti.sprite) continue;
+      ti.sprite.visible = on;
+      ti.model.visible = !on;
+    }
     if (on) {
       if (!this.duskTex) { this.duskTex = duskSky(); this.duskTex.mapping = THREE.EquirectangularReflectionMapping; }
       this.scene.background = this.duskTex;
@@ -240,7 +259,7 @@ export class World {
     const col = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      uv[i * 2] = x / 16; uv[i * 2 + 1] = z / 16;
+      uv[i * 2] = x / 22; uv[i * 2 + 1] = z / 22;
       const d = Math.hypot(x - this.center.x, z - this.center.z) / R;
       if (y > 0.9) col.setRGB(1, 1, 1);
       else if (y > -0.4) col.set(d > 0.96 ? '#c9b48a' : '#a7b88a');
@@ -251,7 +270,7 @@ export class World {
     grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     grassGeo.computeVertexNormals();
     const gt = grassTextures(1);
-    const island = new THREE.Mesh(grassGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 1 }));
+    const island = new THREE.Mesh(grassGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.95 }));
     island.material.userData.toonTint = '#a2b4c2'; // storybook night: blue-grey painted ground
     island.position.y = -1.25;
     island.receiveShadow = true;
@@ -671,12 +690,22 @@ export class World {
   addTileItem(n) {
     const g = new THREE.Group();
     const it = makeItem(n.item, 'fire');
-    it.scale.setScalar(0.75);
+    it.scale.setScalar(1.05);
     g.add(it);
+    // a soft magic glow behind the item and a glowing ring on the tile, so it reads from far away
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: ITEM_GLOW[n.item] || '#ffe9a8', transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.scale.setScalar(1.8);
+    halo.position.y = 0.25;
+    g.add(halo);
     (this.tileItems ||= []).push({ g, model: it, type: n.item });
-    g.position.set(n.x, TILE_Y + 0.9, n.z);
+    g.position.set(n.x, TILE_Y + 1.25, n.z);
     this.scene.add(g);
-    this.spin.push({ obj: g, rotY: 1.2, bob: 0.15, base: g.position.y, phase: n.x });
+    this.spin.push({ obj: g, rotY: 1.2, bob: 0.18, base: g.position.y, phase: n.x });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.8, 40), new THREE.MeshBasicMaterial({ color: ITEM_GLOW[n.item] || '#ffe9a8', transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(n.x, TILE_Y + 0.06, n.z);
+    this.scene.add(ring);
+    this.spin.push({ obj: ring, rotZ: 0.8 });
   }
 
   // chest or road pickup: the lid pops open and the item rises out, spinning and sparkling
@@ -1479,6 +1508,11 @@ export class World {
   // ---------- per frame ----------
   update(dt, camera, focus) {
     this.time += dt;
+    // the start arch would fill the screen behind a magician on the first tiles: hide it up close
+    if (camera && this.startGate && !this.story) {
+      const gp = this.startGate.position;
+      this.startGate.visible = Math.hypot(camera.position.x - gp.x, camera.position.z - gp.z) > 7 || camera.position.y > 9;
+    }
     if (camera) { this.fill.position.copy(camera.position); this.fill.target.position.copy(focus || this.center); }
     const t = this.time;
     for (let i = this.tweens.length - 1; i >= 0; i--) {

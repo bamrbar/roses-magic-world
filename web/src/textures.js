@@ -71,16 +71,19 @@ const cache = {};
 
 export function grassTextures(repeat = 40) {
   if (cache.grass) return cache.grass;
-  const S = 256;
-  const h = fbm(S, 7);
+  // soft meadow: broad patches of light and dark green with a fine, quiet blade texture
+  // (strong blade noise read as TV static from the follow camera)
+  const S = 512;
+  const h = fbm(S, 7, [[3, 0.55], [6, 0.25], [12, 0.12], [24, 0.08]]);
   const blades = noise2(S, 128, 99);
   const map = canvasFrom(S, (i) => {
     const v = h[i], b = blades[i];
-    const t = Math.min(1, Math.max(0, v * 1.4 - 0.2));
-    return [mix(34, 78, t) * (0.8 + b * 0.35), mix(72, 118, t) * (0.8 + b * 0.35), mix(22, 40, t) * (0.8 + b * 0.3)];
+    const t = Math.min(1, Math.max(0, v * 1.3 - 0.15));
+    const k = 0.9 + b * 0.14;
+    return [mix(40, 86, t) * k, mix(88, 130, t) * k, mix(24, 44, t) * k];
   });
-  const hh = h.map((v, i) => v + blades[i] * 0.6);
-  cache.grass = { map: tex(map, repeat), normalMap: tex(normalCanvas(S, hh, 6), repeat, false) };
+  const hh = h.map((v, i) => v * 0.6 + blades[i] * 0.25);
+  cache.grass = { map: tex(map, repeat), normalMap: tex(normalCanvas(S, hh, 3), repeat, false) };
   return cache.grass;
 }
 

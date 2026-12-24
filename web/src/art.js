@@ -64,14 +64,17 @@ export async function placeArt(world) {
     if (world.story) world.scene.background = world.duskTex;
   }
 
-  // items above their tiles: the painted picture takes the place of the 3D model
+  // items above their tiles: in the cartoon look the painted picture takes the place of the
+  // 3D model; the realistic look keeps the 3D model (World.setStory switches them)
   for (const ti of world.tileItems || []) {
     const key = itemKey(ti.type);
     if (!tex[key]) continue;
     const s = billboard(tex[key], 1.6);
-    s.position.y = -0.4;
+    s.position.y = -0.55;
     ti.g.add(s);
-    ti.model.visible = false;
+    ti.sprite = s;
+    s.visible = !!world.story;
+    ti.model.visible = !world.story;
   }
 
   // props: scattered around the island in free spots, near the road so you see them while playing
@@ -211,7 +214,7 @@ export function artFrame(world, camera, t) {
     }
     if (a.glow) a.glow.visible = on;
     // the painted dragon gate stands in for the 3D arch, which would block the follow camera at the start
-    if (world.startGate && world.artTex?.['prop-dragon-gate']) world.startGate.visible = !on;
+    if (on && world.startGate && world.artTex?.['prop-dragon-gate']) world.startGate.visible = false;
     pc.status.position.y = on ? a.h + 0.5 : 2.75;
     a.sprite.visible = on;
     pc.model.visible = !on;
