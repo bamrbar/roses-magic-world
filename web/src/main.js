@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Toon } from './toon.js';
+import { Effects } from './fx.js';
 import data from '../../shared/game-data.json';
 import { buildBoard } from './layout.js';
 import { Game } from './engine.js';
@@ -44,7 +45,7 @@ rig.setView('board', true);
 // ---------- glow and finishing (bloom on magic lights, soft vignette) ----------
 // ?lite in the address turns it off for slow devices.
 const LITE = new URLSearchParams(location.search).has('lite');
-let composer = null, bloom = null;
+let composer = null, bloom = null, fx = null;
 // Cartoon style: painted colours, ink outlines, paper. The 🎨 button switches it.
 const toon = new Toon(world.scene);
 if (!LITE) {
@@ -55,6 +56,9 @@ if (!LITE) {
   composer.setSize(window.innerWidth, window.innerHeight);
   composer.addPass(new RenderPass(world.scene, rig.camera));
   composer.addPass(toon.makePass(rig.camera));
+  // movie effects: shading in corners, focus blur and motion blur (✨ button)
+  fx = new Effects(world.scene, rig.camera, window.innerWidth, window.innerHeight);
+  for (const p of fx.passes()) composer.addPass(p);
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.4, 3.2);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -120,6 +124,12 @@ function frame() {
   rig.update(dt);
   world.update(dt, rig.camera, rig.focus);
   toon.update(rig.camera);
+  if (fx) {
+    fx.setCamera(rig.camera);
+    // keep sharp what the camera is looking at: the walking magician, or the spot you turned the camera to
+    fx.focusPoint = rig.view === 'follow' || rig.view === 'pov' || !rig.controls ? rig.focus : rig.controls.target;
+    if (fx.view !== rig.view) fx.setView(rig.view);
+  }
   if (composer) {
     composer.passes[0].camera = rig.camera; // map view swaps cameras
     composer.render(dt);
@@ -327,6 +337,18 @@ function setStyle(s) {
 }
 setStyle(styleParam === 'toon' || styleParam === 'real' ? styleParam : store.get('rmw-look') || 'toon');
 $('#btn-style').addEventListener('click', () => setStyle(toon.enabled ? 'real' : 'toon'));
+// ✨ movie effects: on by default on computers, off on phones (they are heavy); ?fx=on / ?fx=off also works
+const fxParam = new URLSearchParams(location.search).get('fx');
+const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
+function setFx(on) {
+  if (fx) fx.setEnabled(on);
+  $('#btn-fx').classList.toggle('on', on);
+  $('#btn-fx').title = on ? 'Movie effects: on (focus blur, motion blur, soft corner shading). Tap to turn off' : 'Movie effects: off. Tap to turn on';
+  store.set('rmw-fx', on ? 'on' : 'off');
+}
+if (!fx) $('#btn-fx').hidden = true;
+setFx(fxParam ? fxParam === 'on' : (store.get('rmw-fx') || (phone ? 'off' : 'on')) === 'on');
+$('#btn-fx').addEventListener('click', () => { sfx.click(); setFx(!fx.enabled); });
 $('#btn-sound').textContent = isMuted() ? '🔇' : '🔊';
 $('#btn-sound').addEventListener('click', () => { unlockAudio(); $('#btn-sound').textContent = toggleMute() ? '🔇' : '🔊'; });
 window.addEventListener('keydown', (e) => {

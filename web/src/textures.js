@@ -69,6 +69,24 @@ function tex(canvas, repeat, srgb = true) {
 const mix = (a, b, t) => a + (b - a) * t;
 const cache = {};
 
+// Grey maps made from the same height field as the colour and normal maps:
+// roughness (wet dips are shinier), ambient occlusion (dips get less sky light) and height for displacement.
+function greyTex(S, h, fn, repeat) {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const k = 1 / Math.max(1e-6, hi - lo);
+  const c = canvasFrom(S, (i) => { const g = Math.max(0, Math.min(1, fn((h[i] - lo) * k))) * 255; return [g, g, g]; });
+  return tex(c, repeat, false);
+}
+// adds roughnessMap + aoMap to a texture set, and keeps a height map aside (not spread into materials,
+// because a displacement map on a flat mesh would lift the whole mesh)
+function detail(set, S, h, repeat, rough = [0.7, 1], ao = 0.45) {
+  set.roughnessMap = greyTex(S, h, (v) => mix(rough[0], rough[1], v), repeat);
+  set.aoMap = greyTex(S, h, (v) => 1 - ao * (1 - v) * (1 - v), repeat);
+  Object.defineProperty(set, 'height', { value: greyTex(S, h, (v) => v, repeat), enumerable: false });
+  return set;
+}
+
 export function grassTextures(repeat = 40) {
   if (cache.grass) return cache.grass;
   // soft meadow: broad patches of light and dark green with a fine, quiet blade texture
@@ -83,7 +101,7 @@ export function grassTextures(repeat = 40) {
     return [mix(40, 86, t) * k, mix(88, 130, t) * k, mix(24, 44, t) * k];
   });
   const hh = h.map((v, i) => v * 0.6 + blades[i] * 0.25);
-  cache.grass = { map: tex(map, repeat), normalMap: tex(normalCanvas(S, hh, 3), repeat, false) };
+  cache.grass = detail({ map: tex(map, repeat), normalMap: tex(normalCanvas(S, hh, 3), repeat, false) }, S, hh, repeat, [0.8, 1], 0.35);
   return cache.grass;
 }
 
@@ -96,7 +114,8 @@ export function dirtTextures(repeat = 1) {
     const v = h[i], p = pebbles[i] > 0.78 ? 1 : 0;
     return [mix(120, 168, v) + p * 30, mix(92, 128, v) + p * 25, mix(62, 86, v) + p * 20];
   });
-  cache.dirt = { map: tex(map, repeat), normalMap: tex(normalCanvas(S, h.map((v, i) => v + (pebbles[i] > 0.78 ? 0.5 : 0)), 5), repeat, false) };
+  const dh = h.map((v, i) => v + (pebbles[i] > 0.78 ? 0.5 : 0));
+  cache.dirt = detail({ map: tex(map, repeat), normalMap: tex(normalCanvas(S, dh, 5), repeat, false) }, S, dh, repeat, [0.75, 1], 0.5);
   return cache.dirt;
 }
 
@@ -111,10 +130,11 @@ export function stoneTextures(repeat = 1) {
     const g = mix(150, 215, v) * c;
     return [g, g * 0.98, g * 0.93];
   });
-  cache.stone = {
+  const sh = h.map((v, i) => v - (Math.abs(cracks[i] - 0.5) < 0.015 ? 0.3 : 0));
+  cache.stone = detail({
     map: tex(map, repeat),
-    normalMap: tex(normalCanvas(S, h.map((v, i) => v - (Math.abs(cracks[i] - 0.5) < 0.015 ? 0.3 : 0)), 4), repeat, false),
-  };
+    normalMap: tex(normalCanvas(S, sh, 4), repeat, false),
+  }, S, sh, repeat, [0.45, 0.95], 0.6);
   return cache.stone;
 }
 
@@ -129,7 +149,8 @@ export function barkTextures() {
   t.repeat.set(2, 3);
   const nm = tex(normalCanvas(S, h, 3), 1, false);
   nm.repeat.set(2, 3);
-  cache.bark = { map: t, normalMap: nm };
+  cache.bark = detail({ map: t, normalMap: nm }, S, h, 1, [0.8, 1], 0.6);
+  for (const k of ['roughnessMap', 'aoMap', 'height']) cache.bark[k].repeat.set(2, 3);
   return cache.bark;
 }
 
@@ -138,7 +159,7 @@ export function leafTexture() {
   const S = 128;
   const h = fbm(S, 31, [[8, 0.6], [32, 0.4], [64, 0.3]]);
   const map = canvasFrom(S, (i) => { const v = h[i]; return [mix(40, 100, v), mix(80, 150, v), mix(30, 60, v)]; });
-  cache.leaf = { map: tex(map, 2), normalMap: tex(normalCanvas(S, h, 8), 2, false) };
+  cache.leaf = detail({ map: tex(map, 2), normalMap: tex(normalCanvas(S, h, 8), 2, false) }, S, h, 2, [0.45, 0.8], 0.4);
   return cache.leaf;
 }
 
@@ -176,7 +197,7 @@ export function scaleTexture() {
     h[y * S + x] = Math.max(0, 1 - Math.hypot(cx / 8, ((cy % 12) + 12) % 12 / 12 - 0.5) * 1.2);
   }
   const map = canvasFrom(S, (i) => { const v = h[i]; return [mix(50, 95, v), mix(62, 110, v), mix(30, 50, v)]; });
-  cache.scales = { map: tex(map, 3), normalMap: tex(normalCanvas(S, h, 3), 3, false) };
+  cache.scales = detail({ map: tex(map, 3), normalMap: tex(normalCanvas(S, h, 3), 3, false) }, S, h, 3, [0.35, 0.8], 0.5);
   return cache.scales;
 }
 

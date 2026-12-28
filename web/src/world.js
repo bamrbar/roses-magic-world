@@ -6,6 +6,33 @@ import { makeWizard, makeCat, makeCroc, makeSnake, makeSpider, makeTrap, makeDra
 import { buildFestival, duskSky } from './festival.js';
 import { makeItem, makeChest } from './items3d.js';
 import { placeArt, billboard, itemKey, loadCharacters, artFrame } from './art.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Rocks: a smooth, lumpy ball with enough points that the stone height map can really push
+// the surface in and out (displacement), not just shade it.
+function displacedRockGeometry(r, detail) {
+  let g = new THREE.IcosahedronGeometry(r, detail);
+  g.deleteAttribute('normal');
+  g.deleteAttribute('uv');
+  g = mergeVertices(g);
+  const p = g.attributes.position;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + Math.sin(x * 4.1 / r + z * 2.3 / r) * 0.1 + Math.cos(y * 3.7 / r) * 0.08;
+    p.setXYZ(i, x * k, y * k, z * k);
+    // wrap the texture around the rock
+    uv[i * 2] = Math.atan2(z, x) / (Math.PI * 2) * 2 + 0.5;
+    uv[i * 2 + 1] = y / r * 0.6 + 0.5;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+function rockMaterial(color, bump = 0.18) {
+  const st = stoneTextures(1);
+  return new THREE.MeshStandardMaterial({ ...st, color, roughness: 1, displacementMap: st.height, displacementScale: bump, displacementBias: -bump * 0.5 });
+}
 
 const TILE_Y = 0.42; // top of a tile
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -270,7 +297,7 @@ export class World {
     grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     grassGeo.computeVertexNormals();
     const gt = grassTextures(1);
-    const island = new THREE.Mesh(grassGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.95 }));
+    const island = new THREE.Mesh(grassGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: gt.map, normalMap: gt.normalMap, roughnessMap: gt.roughnessMap, aoMap: gt.aoMap, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.95 }));
     island.material.userData.toonTint = '#a2b4c2'; // storybook night: blue-grey painted ground
     island.position.y = -1.25;
     island.receiveShadow = true;
@@ -421,7 +448,7 @@ export class World {
   buildRoads() {
     const main = this.board.nodes.filter((n) => n.branch === 'main').map((n) => n.id);
     const dt = dirtTextures(1);
-    const dirt = new THREE.MeshStandardMaterial({ map: dt.map, normalMap: dt.normalMap, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+    const dirt = new THREE.MeshStandardMaterial({ map: dt.map, normalMap: dt.normalMap, roughnessMap: dt.roughnessMap, aoMap: dt.aoMap, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     this.ribbon(main, 2.6, null, 0.03, { material: dirt });
     this.riverMeshes = [];
     const runs = [];
@@ -588,16 +615,16 @@ export class World {
       creature = makeCroc();
       creature.root.position.set(spot.x, -0.05, spot.z);
     } else if (kind === 'snake') {
-      const rock = new THREE.MeshStandardMaterial({ ...stoneTextures(1), color: '#8d8880', roughness: 1 });
+      const rock = rockMaterial('#8d8880');
       for (let i = 0; i < 5; i++) {
-        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + this.rand() * 0.5, 1), rock);
+        const m = new THREE.Mesh(displacedRockGeometry(0.4 + this.rand() * 0.5, 3), rock);
         const a = i * 1.3;
         m.position.set(Math.cos(a) * 0.9, 0.15, Math.sin(a) * 0.9); m.scale.y = 0.6; m.castShadow = true; scene.add(m);
       }
       creature = makeSnake();
       creature.root.position.set(spot.x, 0, spot.z);
     } else if (kind === 'lion') {
-      const ledge = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 1), new THREE.MeshStandardMaterial({ ...stoneTextures(1), color: '#b5a48a', roughness: 1 }));
+      const ledge = new THREE.Mesh(displacedRockGeometry(1.5, 4), rockMaterial('#b5a48a', 0.35));
       ledge.scale.set(1.2, 0.45, 1); ledge.position.y = 0.3; ledge.castShadow = true; ledge.receiveShadow = true; scene.add(ledge);
       creature = makeCat('lion');
       creature.root.position.set(spot.x, 0.75, spot.z);
@@ -895,11 +922,8 @@ export class World {
     bushes.count = n3; bushes.castShadow = true; this.scene.add(bushes);
 
     // rocks
-    const rockGeo = new THREE.DodecahedronGeometry(0.6, 1);
-    const rp = rockGeo.attributes.position;
-    for (let i = 0; i < rp.count; i++) rp.setXYZ(i, rp.getX(i) * (1 + Math.sin(i * 1.7) * 0.12), rp.getY(i), rp.getZ(i) * (1 + Math.cos(i * 2.3) * 0.12));
-    rockGeo.computeVertexNormals();
-    const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ ...stoneTextures(1), color: '#a39d94', roughness: 1 }), 70);
+    const rockGeo = displacedRockGeometry(0.6, 3);
+    const rocks = new THREE.InstancedMesh(rockGeo, rockMaterial('#a39d94'), 70);
     const rn = this.scatter(70, 2, 2, (x, z, i) => {
       const s = 0.4 + this.rand() * 1.4;
       q.setFromEuler(new THREE.Euler(this.rand(), this.rand() * 3, this.rand()));

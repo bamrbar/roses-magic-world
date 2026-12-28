@@ -241,3 +241,6 @@ h2 { margin: 0 0 10px; font-size: 22px; }
 #setup { background: linear-gradient(rgba(20, 10, 40, .35), rgba(20, 10, 40, .6)), url(/festival-art/backdrop-village.png) center / cover no-repeat, #1d1640; }
 #lobby { background: linear-gradient(rgba(20, 10, 40, .35), rgba(20, 10, 40, .6)), url(/festival-art/backdrop-marsh.png) center / cover no-repeat, #1d1640; }
 #modal.win-screen { background: linear-gradient(rgba(20, 10, 40, .2), rgba(20, 10, 40, .55)), url(/festival-art/backdrop-castle.png) center / cover no-repeat, #1d1640; }
+
+/* ✨ movie effects button glows when on */
+#btn-fx.on { box-shadow: 0 0 12px rgba(255, 211, 110, .6); border-color: var(--gold); }

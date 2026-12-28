@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { furTexture, scaleTexture, fabricTexture, barkTextures, leafTexture } from './textures.js';
 import { assets, instance, animator, recolorTexture, findNode } from './assets.js';
+import { translucent } from './fx.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.7, ...o });
@@ -49,7 +50,7 @@ export function makeWizard(color, styleIdx = 0, opts = {}) {
   const robeMat = std({ color: c, map: fabricTexture('#ffffff'), roughness: 0.85 });
   const trimMat = std({ color: '#ffd36e', metalness: 0.7, roughness: 0.35 });
   const darkMat = std({ color: c.clone().multiplyScalar(0.45), roughness: 0.8 });
-  const skinMat = std({ color: SKIN[st.skin], roughness: 0.6 });
+  const skinMat = translucent(std({ color: SKIN[st.skin], roughness: 0.6 }), '#ff5a3c', 0.55); // light glows red through ears and hands
   const hairMat = std({ color: st.hair, roughness: 0.9 });
   const bootMat = std({ color: '#3b2a20', roughness: 0.6 });
   const glowMat = std({ color: c.clone().lerp(new THREE.Color('#ffffff'), 0.5), emissive: c, emissiveIntensity: 2.2, roughness: 0.2 });
@@ -442,7 +443,7 @@ export function makeCat(kind) {
 export function makeCroc(opts = {}) {
   if (assets.crocodile && !opts.procedural) return glbCroc();
   const sc = scaleTexture();
-  const skin = std({ map: sc.map, normalMap: sc.normalMap, color: '#8fae6a', roughness: 0.75 });
+  const skin = std({ map: sc.map, normalMap: sc.normalMap, roughnessMap: sc.roughnessMap, aoMap: sc.aoMap, color: '#8fae6a', roughness: 0.75 });
   const belly = std({ color: '#c9c48a', roughness: 0.8 });
   const root = new THREE.Group();
   const body = pivot(root, V(0, 0.18, 0));
@@ -515,7 +516,7 @@ export function makeCroc(opts = {}) {
 // ======================================================================
 export function makeSnake() {
   const sc = scaleTexture();
-  const skin = std({ map: sc.map, normalMap: sc.normalMap, color: '#c8d86a', roughness: 0.5 });
+  const skin = std({ map: sc.map, normalMap: sc.normalMap, roughnessMap: sc.roughnessMap, aoMap: sc.aoMap, color: '#c8d86a', roughness: 0.5 });
   const root = new THREE.Group();
   const pts = [];
   for (let i = 0; i <= 40; i++) {
@@ -732,13 +733,13 @@ export function bushGeometry(seed = 1) {
 
 export function leafMaterial(color = '#4f8a3a') {
   const lt = leafTexture();
-  const m = std({ color, map: lt.map, normalMap: lt.normalMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9, flatShading: false });
+  const m = translucent(std({ color, map: lt.map, normalMap: lt.normalMap, roughnessMap: lt.roughnessMap, aoMap: lt.aoMap, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.9, flatShading: false }), '#b8ff6a', 0.7);
   m.userData.toonLift = 1.8; // leaves are dark green: the cartoon style paints them brighter
   return m;
 }
 export function barkMaterial() {
   const b = barkTextures();
-  return std({ map: b.map, normalMap: b.normalMap, roughness: 0.95 });
+  return std({ map: b.map, normalMap: b.normalMap, roughnessMap: b.roughnessMap, aoMap: b.aoMap, roughness: 0.95 });
 }
 
 // Merge non-indexed copies of geometries (keeps position, normal, uv).
@@ -1013,7 +1014,7 @@ function glbSpider(root, hang, body, inst) {
 // ======================================================================
 export function makeDragon() {
   const sc = scaleTexture();
-  const scales = std({ map: sc.map, normalMap: sc.normalMap, color: '#b8332a', roughness: 0.55, metalness: 0.1 });
+  const scales = std({ map: sc.map, normalMap: sc.normalMap, roughnessMap: sc.roughnessMap, aoMap: sc.aoMap, color: '#b8332a', roughness: 0.55, metalness: 0.1 });
   const belly = std({ color: '#e8b04a', roughness: 0.6 });
   const horn = std({ color: '#f3e6c8', roughness: 0.5 });
   const membrane = std({ color: '#7a1c1c', roughness: 0.8, side: THREE.DoubleSide, transparent: true, opacity: 0.95 });

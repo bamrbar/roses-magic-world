@@ -471,13 +471,47 @@ function WorldBuilder.build(data, board)
 	Lighting.ExposureCompensation = 0.25
 	Lighting.EnvironmentDiffuseScale = 0.5
 	Lighting.EnvironmentSpecularScale = 0.4
-	atm.Density = 0.3
-	atm.Offset = 0.2
+	-- soft shadow edges (works with the Future and ShadowMap lighting modes)
+	Lighting.ShadowSoftness = 0.55
+	-- thicker purple haze: the volumetric fog Roblox offers
+	atm.Density = 0.36
+	atm.Offset = 0.15
 	atm.Color = C("#9a86c8")
 	atm.Decay = C("#4a3a7a")
-	atm.Glare = 0.5
-	atm.Haze = 1.4
+	atm.Glare = 0.6
+	atm.Haze = 2
 	atm.Parent = Lighting
+	-- low mist drifting over the grass and rivers
+	local mist = Instance.new("Folder")
+	mist.Name = "Mist"
+	mist.Parent = decor
+	local mrng = Random.new(11)
+	for i = 1, 14 do
+		local a = (i / 14) * math.pi * 2 + mrng:NextNumber() * 0.4
+		local r = radius * (0.25 + mrng:NextNumber() * 0.65)
+		local holder = Instance.new("Part")
+		holder.Name = "MistSpot"
+		holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+		holder.Transparency = 1
+		holder.Size = V(30, 1, 30)
+		holder.CFrame = CF(center + V(math.cos(a) * r, GY + 0.5 - center.Y, math.sin(a) * r))
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		e.Color = ColorSequence.new(C("#d8ccff"), C("#a99ad8"))
+		e.LightEmission = 0.15
+		e.LightInfluence = 0.8
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 8), NumberSequenceKeypoint.new(1, 16) })
+		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.86), NumberSequenceKeypoint.new(0.7, 0.88), NumberSequenceKeypoint.new(1, 1) })
+		e.Lifetime = NumberRange.new(9, 14)
+		e.Rate = 0.7
+		e.Speed = NumberRange.new(0.3, 0.9)
+		e.SpreadAngle = Vector2.new(180, 10)
+		e.Rotation = NumberRange.new(0, 360)
+		e.RotSpeed = NumberRange.new(-6, 6)
+		e.Acceleration = V(0.15, 0, 0.05)
+		e.Parent = holder
+		holder.Parent = mist
+	end
 	local bloom = Instance.new("BloomEffect")
 	bloom.Intensity = 0.8
 	bloom.Size = 28

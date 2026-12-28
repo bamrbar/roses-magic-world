@@ -1751,6 +1751,39 @@ task.spawn(Shop.init, {
 buildHazards()
 task.spawn(placeFestival)
 
+-- camera lens: focus blur on what the camera looks at, and a light blur while the camera swings fast
+-- (Roblox has no real motion blur, so a speed-based blur is the closest match)
+local lensDof = Instance.new("DepthOfFieldEffect")
+lensDof.FarIntensity = 0.3
+lensDof.NearIntensity = 0.45
+lensDof.InFocusRadius = 20
+lensDof.FocusDistance = 30
+lensDof.Parent = rigCam.camera
+local lensBlur = Instance.new("BlurEffect")
+lensBlur.Size = 0
+lensBlur.Parent = rigCam.camera
+local lensLook: Vector3? = nil
+local lensRay = RaycastParams.new()
+lensRay.FilterType = Enum.RaycastFilterType.Exclude
+local function lensFx(dt: number)
+	local cf = rigCam.camera.CFrame
+	-- focus on whatever is in the middle of the screen
+	lensRay.FilterDescendantsInstances = { fxFolder }
+	local hit = workspace:Raycast(cf.Position, cf.LookVector * 400, lensRay)
+	local want = if hit then (hit.Position - cf.Position).Magnitude else 120
+	lensDof.FocusDistance += (want - lensDof.FocusDistance) * math.min(1, dt * 6)
+	lensDof.InFocusRadius = math.max(10, lensDof.FocusDistance * 0.45)
+	lensDof.Enabled = rigCam.mode ~= "map" or rigCam.cinema ~= nil
+	-- blur grows with how fast the view turns
+	local turn = 0
+	if lensLook then
+		turn = math.acos(math.clamp(lensLook:Dot(cf.LookVector), -1, 1)) / math.max(dt, 1 / 240)
+	end
+	lensLook = cf.LookVector
+	local wantBlur = math.clamp((turn - 0.8) * 3, 0, 6)
+	lensBlur.Size += (wantBlur - lensBlur.Size) * math.min(1, dt * 12)
+end
+
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
 	-- wizards
@@ -1826,6 +1859,7 @@ RunService.RenderStepped:Connect(function(dt)
 		dieSparkle.Enabled = golden
 	end
 	rigCam:update(dt)
+	lensFx(dt)
 	rainPart.CFrame = CF(rigCam.camera.CFrame.Position + V(0, 40, 0))
 	-- hazard animals
 	for _, h in hazardRigs do
